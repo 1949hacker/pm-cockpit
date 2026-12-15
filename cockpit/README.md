@@ -1,6 +1,6 @@
 # PM Cockpit Cloud · 在线项目管理驾驶舱
 
-> 把原来的单文件看板搬上云端：**密码访问 · 多属地 · 版本历史 · 自动备份 · 拖拽排序**。
+> 把原来的单文件看板搬上云端：**密码访问 · 多属地 · 版本历史 · 月度回顾 · 自动备份 · 拖拽排序**。
 > 面向非程序员：Docker 一条命令，或 Cloudflare 一键部署，改完点保存即可。
 
 ---
@@ -15,12 +15,13 @@
 | **L1** | 直属领导 + 协同方 | 需拍板事项、协同方对照表、进展看板（四列流转） |
 | **L2** | 执行人（你） | 动作清单、风险台账、关键节点 |
 
-相比单文件版多了四件事：
+相比单文件版多了五件事：
 
 1. **多属地** —— 马来西亚、泰国各自独立管理，顶栏一键切换；「总览」把所有属地汇总成一份只读视图
 2. **版本历史** —— 每次保存自动留档，可查看、可回滚、可对比两个时点的差异
 3. **月度回顾** —— 每月一个关键节点，自动统计本月完成/进行中/受阻/待启动，以及本月新增、移除、变更的条目
 4. **自动备份** —— 每天把快照推送到你的 GitHub 私有仓（人可读的 JSON + Markdown）
+5. **专业界面** —— 前端由 React + TypeScript + Tailwind v4 重写，键盘可达、增量渲染、拖拽顺手
 
 ---
 
@@ -38,26 +39,26 @@ docker compose -f deploy/docker-compose.yml up -d
 
 浏览器打开 `http://你的服务器IP:8788`，用管理账户登录（用户名密码见 `deploy/.env`）。
 
-- 数据在 `cockpit-data` 卷里（SQLite 文件），备份直接拷这个目录
-- 升级：改完代码后 `docker compose -f deploy/docker-compose.yml up -d --build`
+### 方式 B：Cloudflare Workers（数据在 Cloudflare，配好域名即上线）
 
-### 方式 B：Cloudflare Workers（推荐给只有 GitHub 账号的人）
+```bash
+cd cockpit
+npm install -g wrangler@latest
 
-1. 新建 D1 数据库：
-   ```bash
-   npx wrangler d1 create pm-cockpit-db
-   ```
-   把返回的 `database_id` 填进 `deploy/wrangler.toml`
-2. 建表：
-   ```bash
-   npx wrangler d1 execute pm-cockpit-db --remote --config deploy/wrangler.toml --file=deploy/schema.sql
-   ```
-3. 设访问密码：在 `deploy/wrangler.toml` 的 `[vars]` 里改 `INIT_ADMIN_PASSWORD` 与 `INIT_VIEW_PASSWORD`
-4. 部署：
-   ```bash
-   npx wrangler deploy --config deploy/wrangler.toml
-   ```
-   得到 `https://pm-cockpit.<你的子域>.workers.dev`
+# 1. 构建前端
+cd web-next && npm install && npx vite build && cd ..
+
+# 2. 建库，把返回的 database_id 填进 deploy/wrangler.toml
+npx wrangler d1 create pm-cockpit-db
+
+# 3. 建表
+npx wrangler d1 execute pm-cockpit-db --remote --config deploy/wrangler.toml --file=deploy/schema.sql
+
+# 4. 部署
+npx wrangler deploy --config deploy/wrangler.toml
+```
+
+得到 `https://pm-cockpit.<你的子域>.workers.dev`
 
 > **更省事的做法**：用 GitHub Actions 自动部署。在仓库 Settings → Secrets 里加两个 Secret
 > （`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`），之后每次 push 到 main 就自动上线，
@@ -97,27 +98,32 @@ INIT_ADMIN_PASSWORD=你的管理密码 INIT_VIEW_PASSWORD=你的查看密码 npm
 - 日历上点任意一天 → 循环切换「工作日 → 休息日 → 节假日」，只影响那一天，不影响常规规则
 
 ### 编辑
-1. 点顶栏「编辑」
+1. 点顶栏「编辑」进入编辑态（总览下不可编辑，需切到具体属地）
 2. **文字直接点着改**，标题、说明、建议、备注都能改
 3. **状态 / 等级**列是下拉框
-4. **看板卡片**：鼠标移到卡片右上角出现工具条
-   - `⠿` 按住拖动 —— **拖动时卡片会自动折叠成紧凑形态**，长内容不再挡住视线
-   - 拖到别的列 = 直接改状态（松手即生效）
-   - `←` `→` 也能换列（键盘/触屏更稳）
-5. **表格行**：行首 `⠿` 按住拖动排序
-6. **板块**：右上角工具条可上移/下移/加行/加列/加卡/删除
-7. 点顶栏「＋板块」可以在任意一层添加新板块
-8. 停止输入 1.8 秒后**自动保存**，也可以点「保存」立即存
-9. 忘了关浏览器也不怕，未保存离开会提醒
+4. **看板卡片**：
+   - 点卡片标题 → 打开详情，填九个字段（执行人 / 来源 / 说明 / 需求 / 卡点 / 影响 / 依据 / 完成标准 / 节点）
+   - `⠿` 按住拖动 —— **拖动时卡片会折叠成紧凑形态**，长内容不再挡住视线
+   - 拖到别的列 = 直接改状态（松手即生效），落到列末尾
+   - 拖到某张卡上 = 插到那张卡前面
+   - 每列底部「＋ 加卡」新建卡片
+5. **表格**：表尾「＋ 加一行」；表头可改列名、删列、加列
+6. **板块**：卡片右上角 ↑ ↓ 调整顺序，✕ 删除；层底「＋ 添加板块」新建
+7. 停止输入 1.8 秒后**自动保存**，也可以点「保存」立即存
+8. `⌘K` / `Ctrl+K` 打开命令面板，快速跳视图、切属地、开面板
 
 ### 历史与回顾
-- **历史**：右侧抽屉，按月分组，每次保存都有版本，可查看快照或回滚
-- **回顾**：选月份 → 一页纸看清「本月完成/进行中/受阻/待启动」「本月新增/移除/变更了什么」
-- **节点**：顶栏「节点」按钮，每月建一个关键节点，到期时回顾用
+- **历史**：顶栏「历史」，每次保存都有版本，可回滚到任意版本
+- **回顾**：顶栏「回顾」，选月份 → 一页纸看清「本月完成/进行中/受阻/待启动」「本月新增/移除/变更了什么」
+- **节点**：L2 执行层的「关键节点」板块，每月建一个可验收的关口，到期时回顾用
 
 ### 导出
-- 「导出」→ 单文件 HTML（离线可开、可发给同事）/ JSON / 打印成 PDF
-- 导出时可勾选「保留水印」，便于追溯来源
+顶栏「导出」提供四种去处：
+
+- **高清图片 PNG** —— 整页长图，2 倍清晰度，可直接贴进汇报材料
+- **单文件 HTML** —— 样式内联，离线也能打开，转给他人照样看到排版
+- **JSON** —— 纯数据备份，可用于迁移或自查
+- **打印 / 另存为 PDF** —— 走浏览器打印，排版按纸张宽度自适应
 
 ### 水印
 
@@ -127,7 +133,7 @@ INIT_ADMIN_PASSWORD=你的管理密码 INIT_VIEW_PASSWORD=你的查看密码 npm
 - **访客水印**：可分别开关「访客昵称」「访问标识」「访问时间」——被截图外传后可定位来源
 - **透明度**：滑块调节，默认 30%
 - **对自己隐藏水印**：管理员本人看不到，但别人依然看得到（设置随内容一起保存）
-- 水印平铺整页，导出 HTML 时可选择一并带上
+- 水印平铺整页
 
 ---
 
@@ -149,6 +155,7 @@ data/泰国/2026-12-15.json
 data/MILESTONES.md               ← 全部关键节点（Markdown，可直接读）
 ```
 
+备份写入独立的 `backups` 分支，与代码 `main` 分支隔离，互不冲突。
 Workers 侧在 `wrangler.toml` 的 `[triggers]` 里已配好每日 cron（UTC 03:00）。
 
 ---
@@ -157,23 +164,20 @@ Workers 侧在 `wrangler.toml` 的 `[triggers]` 里已配好每日 cron（UTC 03
 
 ```
 cockpit/
-  server/
-    worker.js          Cloudflare Workers 入口
-    node-server.js     Node/Docker 入口
+  server/              后端（零 npm 依赖，Web 标准 API）
+    worker.js          Cloudflare Workers 入口（Workers + D1）
+    node-server.js     Node/Docker 入口（node:sqlite）
     lib/
       api.js           全部 API 路由
       db.js            存储抽象：D1 与 SQLite 两份实现
       auth.js          密码哈希、会话、登录限速
       backup.js        GitHub 自动备份
-  web/
-    index.html
-    css/cockpit.css    视觉语言
-    js/
-      shared.js        共享文档模型（前后端唯一真相源）
-      render.js        模型 → DOM
-      editor.js        就地编辑、板块增删改排
-      dnd.js           拖拽系统
-      app.js           主程序
+  shared/model.js      共享文档模型与算法（前后端唯一真相源）
+  web-next/            前端（React + Vite + TypeScript + Tailwind v4）
+    src/
+      lib/             api · store · docops · fields · export · ui
+      components/      看板 · 表格 · 日历 · 卡片编辑 · 历史/回顾/导出面板
+      views/           L0 / L1 / L2 三个视图
   deploy/              Dockerfile / compose / wrangler.toml / schema.sql
   scripts/
     import-legacy.mjs  旧版单文件 → 新版结构化数据
@@ -181,7 +185,10 @@ cockpit/
   seed/seed.json       初始内容（由导入工具生成）
 ```
 
-**零 npm 依赖**：只用 Node 内置模块和 Web 标准 API。
+**前端为什么是 React**：旧版是 vanilla JS 整页重建 —— 每次改动都把 DOM 推倒重来，
+卡片展开状态会丢。现在改成不可变更新 + 增量渲染，状态不丢，交互才站得住。
+
+**零 npm 依赖**（后端）：只用 Node 内置模块和 Web 标准 API。
 后端同一份代码跑在 Workers 和 Docker 上，靠存储适配器切换 D1 / SQLite。
 
 ---
