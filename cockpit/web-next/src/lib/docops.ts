@@ -159,6 +159,24 @@ export function moveCardIn(
   return { ...block, cards };
 }
 
+/**
+ * 把卡片移到某一列的末尾。
+ * 跨列拖动时必须走这里：只改 columnId 会让卡片保留原来的全局下标，
+ * 在目标列里就会落到一个莫名其妙的位置（常常是第一个）。
+ */
+export function moveCardToColumnEnd(
+  block: KanbanBlock,
+  cardId: string,
+  targetColumnId: string
+): KanbanBlock {
+  const src = block.cards.find((c) => c.id === cardId);
+  if (!src) return block;
+  const cards = block.cards.filter((c) => c.id !== cardId);
+  const moved: Card = { ...src, columnId: targetColumnId };
+  cards.push(moved);
+  return { ...block, cards };
+}
+
 /* ---------- 板块 ---------- */
 export function addBlock(doc: Doc, tierLevel: string, block: Block): Doc {
   return {

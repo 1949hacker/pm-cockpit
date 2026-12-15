@@ -223,13 +223,23 @@ export function nextDayType(t){
 }
 
 /* ---------- 语义 diff（按对象比对，不是文本行比对） ---------- */
+/*
+ * 注意：条目的 id 只在「所属板块内」唯一 —— 多个表格都可能有 row_1。
+ * 比对时必须用「板块 ID + 条目 ID」做复合键，否则后写入的会覆盖先写入的，
+ * 导致某个板块的改动与删除在月度回顾里完全看不见。
+ */
+function compoundKey(blockId, itemId){
+  return blockId + '::' + itemId;
+}
 function mapCards(doc){
   const m = new Map();
-  eachBlock(doc, b => {
+  eachBlock(doc, (b) => {
     if (b.type !== 'kanban') return;
     (b.cards || []).forEach(c => {
       const f = c.fields || {};
-      m.set(c.id, {
+      m.set(compoundKey(b.id, c.id), {
+        rawId: c.id,
+        blockId: b.id,
         kind:'card',
         name: c.title || '', columnId: c.columnId,
         node: c.node ? c.node.st : '', due: c.node ? c.node.d : '',
@@ -256,7 +266,9 @@ function mapRows(doc){
         cells[c.id] = v;
         if (!first && v) first = v;
       });
-      m.set(r.id, {
+      m.set(compoundKey(b.id, r.id), {
+        rawId: r.id,
+        blockId: b.id,
         kind:'row', name: first,
         status: r.status || '', level: r.level || '', due: r.due || '',
         /* 单元格按列 id 记录，附列名以便说明改了什么 */
@@ -278,10 +290,10 @@ export function diffDocs(oldDoc, newDoc){
   ];
   pairs.forEach(([om, nm]) => {
     om.forEach((v, k) => {
-      if (!nm.has(k)) removed.push({ id:k, kind:v.kind, name:v.name });
+      if (!nm.has(k)) removed.push({ id:v.rawId || k, kind:v.kind, name:v.name });
     });
     nm.forEach((v, k) => {
-      if (!om.has(k)) { added.push({ id:k, kind:v.kind, name:v.name }); return; }
+      if (!om.has(k)) { added.push({ id:v.rawId || k, kind:v.kind, name:v.name }); return; }
       const o = om.get(k);
       /* 行的 name 派生自首列，单独比单元格即可，避免重复上报 */
       const scalarFields = v.kind === 'row'
@@ -289,7 +301,7 @@ export function diffDocs(oldDoc, newDoc){
         : ['name','columnId','status','level','due','node'];
       scalarFields.forEach(f => {
         if (o[f] !== undefined && v[f] !== undefined && o[f] !== v[f]){
-          changed.push({ id:k, kind:v.kind, field:f, from:o[f], to:v[f], name:v.name });
+          changed.push({ id:v.rawId || k, kind:v.kind, field:f, from:o[f], to:v[f], name:v.name });
         }
       });
       /* 卡片：逐字段比对，说明改的是哪一项 */
@@ -297,7 +309,7 @@ export function diffDocs(oldDoc, newDoc){
         ['own','src','dsc','need','blk','imp','evi','std'].forEach(f => {
           if ((o[f] || '') !== (v[f] || '')){
             changed.push({
-              id:k, kind:'card', field:f, from:o[f] || '', to:v[f] || '', name:v.name,
+              id:v.rawId || k, kind:'card', field:f, from:o[f] || '', to:v[f] || '', name:v.name,
               fieldLabel: CARD_FIELD_LABELS[f] || f
             });
           }
@@ -309,7 +321,7 @@ export function diffDocs(oldDoc, newDoc){
         Object.keys(vc).forEach(cid => {
           if ((oc[cid] || '') !== (vc[cid] || '')){
             changed.push({
-              id:k, kind:'row', field:cid, from:oc[cid] || '', to:vc[cid] || '', name:v.name,
+              id:v.rawId || k, kind:'row', field:cid, from:oc[cid] || '', to:vc[cid] || '', name:v.name,
               fieldLabel: labels[cid] || cid
             });
           }

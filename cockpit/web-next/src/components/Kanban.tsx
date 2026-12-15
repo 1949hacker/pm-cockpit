@@ -174,26 +174,30 @@ export function Kanban({
     const cardId = String(e.active.id);
     const overId = e.over ? String(e.over.id) : null;
     if (!overId) return;
+    const card = cards.find((c) => c.id === cardId);
+    if (!card) return;
 
-    /* 落在列上 = 改状态；落在卡片上 = 插到那张卡前面 */
-    if (block.columns.some((c) => c.id === overId)) {
-      const card = cards.find((c) => c.id === cardId);
-      if (!card) return;
-      if (card.columnId === overId) {
-        /* 同列：落到列里，插到该列最后一张之前 */
-        const colCards = cards.filter((c) => c.columnId === overId && c.id !== cardId);
-        const last = colCards[colCards.length - 1];
-        if (!last) return;
-        onChange(ops.moveCardIn(block, cardId, last.id, overId));
-      } else {
-        onChange(ops.setCard(block, cardId, { columnId: overId }));
-      }
+    /* 落在卡片上 = 插到那张卡之前（并跟随它的列） */
+    const target = cards.find((c) => c.id === overId);
+    if (target) {
+      if (target.id === cardId) return;
+      onChange(ops.moveCardIn(block, cardId, target.id, target.columnId));
       return;
     }
 
-    const target = cards.find((c) => c.id === overId);
-    if (!target) return;
-    onChange(ops.moveCardIn(block, cardId, target.id, target.columnId));
+    /* 落在列上 = 改状态，并落到该列末尾 */
+    if (block.columns.some((c) => c.id === overId)) {
+      if (card.columnId === overId) {
+        /* 同列：落到列里 —— 保持相对顺序，挪到该列最后 */
+        const colCards = cards.filter((c) => c.columnId === overId && c.id !== cardId);
+        const last = colCards[colCards.length - 1];
+        if (!last) return;
+        if (last.id === cardId) return;
+        onChange(ops.moveCardIn(block, cardId, last.id, overId));
+      } else {
+        onChange(ops.moveCardToColumnEnd(block, cardId, overId));
+      }
+    }
   };
 
   return (
