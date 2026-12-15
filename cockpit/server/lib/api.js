@@ -10,7 +10,7 @@ import {
 import {
   emptyDoc, emptyBlock, emptyItem, uid, nowISO, deepClone,
   diffDocs, docForRegion, periodOf, monthlyStats, mergeDocs, resolveKpis
-} from '../../web/js/shared.js';
+} from '../../shared/model.js';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
 

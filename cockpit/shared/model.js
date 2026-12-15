@@ -374,3 +374,15 @@ export function mergeDocs(docs, labels){
   }
   return base;
 }
+
+/* ---------- 导出辅助（服务端渲染与前端共用） ---------- */
+export function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+/** 看板卡片摘要（用于回顾与命令面板的快速定位） */
+export function cardSummary(card){
+  if (!card) return '';
+  return (card.title || '') + ' ' + ((card.fields && (card.fields.blk || card.fields.need)) || '');
+}

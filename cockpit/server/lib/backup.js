@@ -3,7 +3,7 @@
  * 无 GITHUB_TOKEN 时静默跳过，不影响主流程。
  * ============================================================ */
 import { Repo } from './db.js';
-import { nowISO, periodOf } from '../../web/js/shared.js';
+import { nowISO, periodOf } from '../../shared/model.js';
 
 const API = 'https://api.github.com';
 

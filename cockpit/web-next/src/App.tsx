@@ -1,0 +1,447 @@
+import * as React from 'react';
+import { useApp, type ViewKey } from './lib/store';
+import { api } from './lib/api';
+import {
+  Badge, Button, Card, CardBody, Check, Dialog, Empty, Field, Input, Slider
+} from './lib/ui';
+import { CommandPalette, type CmdItem } from './components/CommandPalette';
+import { WatermarkLayer } from './components/Watermark';
+import { WatermarkDialog, AccountDialog } from './components/Dialogs';
+import { Overview } from './views/Overview';
+import { Decisions } from './views/Decisions';
+import { Execution } from './views/Execution';
+import { cn } from './lib/utils';
+import './styles.css';
+
+/* ============================================================
+   主应用外壳
+   ============================================================ */
+const VIEWS: { key: ViewKey; label: string; desc: string }[] = [
+  { key: 'L0', label: '速览', desc: '30 秒看完结论与待决' },
+  { key: 'L1', label: '决策', desc: '拍板事项与协同方' },
+  { key: 'L2', label: '执行', desc: '动作清单与风险台账' }
+];
+
+function Login() {
+  const { actions } = useApp();
+  const [mode, setMode] = React.useState<'admin' | 'viewer'>('admin');
+  const [username, setUsername] = React.useState('admin');
+  const [password, setPassword] = React.useState('');
+  const [err, setErr] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+
+  const submit = async () => {
+    setErr('');
+    if (!password) { setErr('请输入密码'); return; }
+    setBusy(true);
+    try {
+      await api.login(mode, username, password);
+      location.reload();
+    } catch (e: any) {
+      setErr(e.message || '登录失败');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center p-6">
+      <div className="w-full max-w-[380px]">
+        <div className="mb-6 text-center">
+          <div className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
+            PM Cockpit
+          </div>
+          <div className="mt-1 text-[12.5px] text-[var(--color-ink-4)]">
+            项目管理驾驶舱
+          </div>
+        </div>
+
+        <div className="panel p-5">
+          <div className="mb-4 flex gap-1 rounded-lg bg-[var(--color-line-soft)] p-1">
+            <button
+              type="button"
+              onClick={() => setMode('admin')}
+              className={cn(
+                'flex-1 rounded-md py-1.5 text-[12.5px] font-medium transition-colors',
+                mode === 'admin'
+                  ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-[var(--shadow-xs)]'
+                  : 'text-[var(--color-ink-3)]'
+              )}
+            >
+              管理账户
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('viewer')}
+              className={cn(
+                'flex-1 rounded-md py-1.5 text-[12.5px] font-medium transition-colors',
+                mode === 'viewer'
+                  ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-[var(--shadow-xs)]'
+                  : 'text-[var(--color-ink-3)]'
+              )}
+            >
+              查看密码
+            </button>
+          </div>
+
+          {mode === 'admin' ? (
+            <Field label="用户名">
+              <Input
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && submit()}
+              />
+            </Field>
+          ) : (
+            <Field hint="只读访问，无法修改任何内容">
+              <Input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="查看密码"
+                onKeyDown={(e) => e.key === 'Enter' && submit()}
+              />
+            </Field>
+          )}
+
+          {mode === 'admin' && (
+            <Field label="密码">
+              <Input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && submit()}
+              />
+            </Field>
+          )}
+
+          {err ? (
+            <div className="mb-3 text-[12px] text-[var(--color-r-ink)]">{err}</div>
+          ) : null}
+
+          <Button variant="primary" className="w-full" onClick={submit} disabled={busy}>
+            {busy ? '进入中…' : '进入'}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const app = useApp();
+  const { doc, regions, regionId, view, actions, editing, role, dirty, saving } = app;
+  const [paletteOpen, setPaletteOpen] = React.useState(false);
+  const [wmOpen, setWmOpen] = React.useState(false);
+  const [acctOpen, setAcctOpen] = React.useState(false);
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [watermark, setWatermark] = React.useState<any>(null);
+  const [wmSession, setWmSession] = React.useState<any>(null);
+
+  /* 水印设置从服务端读 */
+  React.useEffect(() => {
+    if (!app.authed) return;
+    api.settings('watermark').then((r) => {
+      let w: any = {};
+      try { w = r.value ? JSON.parse(r.value) : {}; } catch {}
+      setWatermark(w);
+      const now = new Date();
+      const pad = (v: number) => (v < 10 ? '0' : '') + v;
+      setWmSession({
+        nickname: app.username,
+        id: (app.username || 'v') + '-' + Math.random().toString(36).slice(2, 8).toUpperCase(),
+        time:
+          now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
+          ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds())
+      });
+    });
+  }, [app.authed, app.username]);
+
+  /* 命令面板快捷键 */
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        actions.save();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [actions]);
+
+  /* 命令面板条目 */
+  const cmdItems: CmdItem[] = React.useMemo(() => {
+    const items: CmdItem[] = [];
+    VIEWS.forEach((v) =>
+      items.push({
+        id: 'view-' + v.key,
+        label: v.label,
+        hint: v.desc,
+        group: '视图',
+        run: () => actions.setView(v.key)
+      })
+    );
+    items.push({
+      id: 'edit',
+      label: editing ? '结束编辑' : '进入编辑',
+      hint: 'Cmd/Ctrl + S 保存',
+      group: '操作',
+      run: () => actions.toggleEdit()
+    });
+    items.push({
+      id: 'save',
+      label: '立即保存',
+      group: '操作',
+      run: () => actions.save()
+    });
+    items.push({
+      id: 'wm',
+      label: '水印设置',
+      group: '设置',
+      run: () => setWmOpen(true)
+    });
+    items.push({
+      id: 'acct',
+      label: '账户设置',
+      group: '设置',
+      run: () => setAcctOpen(true)
+    });
+    regions.forEach((r) =>
+      items.push({
+        id: 'rg-' + r.id,
+        label: r.name,
+        hint: '切换属地',
+        group: '属地',
+        run: () => actions.setRegion(r.id)
+      })
+    );
+    (doc?.tiers || []).forEach((t) =>
+      t.blocks.forEach((b) => {
+        if (b.type === 'kanban') {
+          b.cards.forEach((c) =>
+            items.push({
+              id: 'card-' + c.id,
+              label: c.title || '未命名卡片',
+              hint: t.title,
+              group: '卡片',
+              run: () => {
+                actions.setView(t.level as ViewKey);
+              }
+            })
+          );
+        }
+        if (b.type === 'table') {
+          items.push({
+            id: 'tbl-' + b.id,
+            label: b.title || '表格',
+            hint: b.rows.length + ' 行',
+            group: '板块',
+            run: () => actions.setView(t.level as ViewKey)
+          });
+        }
+      })
+    );
+    return items;
+  }, [doc, regions, editing, actions]);
+
+  if (!app.booted) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="text-[13px] text-[var(--color-ink-4)]">载入中…</div>
+      </div>
+    );
+  }
+  if (!app.authed) return <Login />;
+
+  const currentRegion = regions.find((r) => r.id === regionId);
+  const viewMeta = VIEWS.find((v) => v.key === view)!;
+
+
+
+  return (
+    <div className="min-h-screen">
+      {/* ---------- 顶栏 ---------- */}
+      <header className="sticky top-0 z-[9000] border-b border-[var(--color-line)] bg-[rgba(255,255,255,.92)] backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1500px] items-center gap-3 px-6 py-2.5">
+          {/* 品牌 + 视图切换 */}
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <span className="h-[7px] w-[7px] rounded-full bg-[var(--color-brand)]" />
+              <span className="text-[13.5px] font-semibold tracking-tight text-[var(--color-ink)]">
+                PM Cockpit
+              </span>
+            </div>
+            <div className="flex gap-0.5 rounded-lg bg-[var(--color-line-soft)] p-0.5">
+              {VIEWS.map((v) => (
+                <button
+                  key={v.key}
+                  type="button"
+                  onClick={() => actions.setView(v.key)}
+                  title={v.desc}
+                  className={cn(
+                    'rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors',
+                    view === v.key
+                      ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-[var(--shadow-xs)]'
+                      : 'text-[var(--color-ink-3)] hover:text-[var(--color-ink-2)]'
+                  )}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex-1" />
+
+          {/* 属地切换 */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11.5px] text-[var(--color-ink-4)]">属地</span>
+            <div className="flex gap-0.5 rounded-lg bg-[var(--color-line-soft)] p-0.5">
+              <button
+                type="button"
+                onClick={() => actions.setRegion('')}
+                className={cn(
+                  'rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors',
+                  regionId === ''
+                    ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-[var(--shadow-xs)]'
+                    : 'text-[var(--color-ink-3)]'
+                )}
+              >
+                总览
+              </button>
+              {regions.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => actions.setRegion(r.id)}
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px] font-medium transition-colors',
+                    regionId === r.id
+                      ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-[var(--shadow-xs)]'
+                      : 'text-[var(--color-ink-3)]'
+                  )}
+                >
+                  <span className="h-[6px] w-[6px] rounded-full" style={{ background: r.color }} />
+                  {r.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 工具 */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="flex h-7 items-center gap-1.5 rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 text-[12px] text-[var(--color-ink-4)] transition-colors hover:border-[var(--color-line-strong)] hover:text-[var(--color-ink-3)]"
+            >
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+                <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+              搜索
+              <kbd className="ml-1 rounded border border-[var(--color-line)] bg-[var(--color-surface-2)] px-1 text-[10px]">
+                ⌘K
+              </kbd>
+            </button>
+
+            {role === 'admin' && (
+              <Button
+                variant={editing ? 'subtle' : 'default'}
+                size="sm"
+                onClick={() => actions.toggleEdit()}
+              >
+                {editing ? '完成编辑' : '编辑'}
+              </Button>
+            )}
+
+            <Button
+              variant={dirty ? 'primary' : 'default'}
+              size="sm"
+              onClick={() => actions.save()}
+              disabled={!dirty || saving}
+            >
+              {saving ? '保存中' : dirty ? '保存 ●' : '已保存'}
+            </Button>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                className="flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[12.5px] font-medium text-[var(--color-ink-2)] transition-colors hover:bg-[var(--color-line-soft)]"
+              >
+                <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-[var(--color-brand)] text-[10px] font-bold text-white">
+                  {app.username.slice(0, 1).toUpperCase()}
+                </span>
+                {app.username}
+              </button>
+              {menuOpen && (
+                <>
+                  <div className="fixed inset-0 z-[9500]" onClick={() => setMenuOpen(false)} />
+                  <div className="absolute right-0 top-[34px] z-[9501] w-[190px] overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] py-1 shadow-[var(--shadow-lg)]">
+                    {[
+                      { l: '水印设置', r: () => { setMenuOpen(false); setWmOpen(true); } },
+                      { l: '账户设置', r: () => { setMenuOpen(false); setAcctOpen(true); } },
+                      { l: '退出登录', r: () => { setMenuOpen(false); actions.logout(); } }
+                    ].map((x) => (
+                      <button
+                        key={x.l}
+                        type="button"
+                        onClick={x.r}
+                        className="block w-full px-3 py-1.5 text-left text-[12.5px] text-[var(--color-ink-2)] transition-colors hover:bg-[var(--color-line-soft)]"
+                      >
+                        {x.l}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* ---------- 主体 ---------- */}
+      <main className="mx-auto max-w-[1500px] px-6 py-5">
+        <div className="mb-4 flex items-baseline gap-3">
+          <h1 className="text-[17px] font-semibold tracking-tight text-[var(--color-ink)]">
+            {doc?.workspace?.title || '驾驶舱'}
+          </h1>
+          {currentRegion ? (
+            <span className="flex items-center gap-1.5 text-[12px] text-[var(--color-ink-3)]">
+              <span className="h-[6px] w-[6px] rounded-full" style={{ background: currentRegion.color }} />
+              {currentRegion.name}
+            </span>
+          ) : (
+            <Badge tone="neutral">总览 · 全部属地</Badge>
+          )}
+          <span className="text-[12px] text-[var(--color-ink-4)]">{viewMeta.desc}</span>
+        </div>
+
+        {!doc ? (
+          <Empty title="尚未载入内容" />
+        ) : view === 'L0' ? (
+          <Overview region={currentRegion} />
+        ) : view === 'L1' ? (
+          <Decisions />
+        ) : (
+          <Execution />
+        )}
+      </main>
+
+      <WatermarkLayer watermark={watermark} wmSession={wmSession} role={role} />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        items={cmdItems}
+      />
+      <WatermarkDialog open={wmOpen} onClose={() => setWmOpen(false)} value={watermark} onSave={setWatermark} />
+      <AccountDialog open={acctOpen} onClose={() => setAcctOpen(false)} />
+    </div>
+  );
+}
+
+export default App;

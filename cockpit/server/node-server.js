@@ -12,7 +12,7 @@ import { SqliteStore } from './lib/db.js';
 import { runBackup } from './lib/backup.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const WEB_DIR = process.env.WEB_DIR || path.join(__dirname, '..', 'web');
+const WEB_DIR = process.env.WEB_DIR || path.join(__dirname, '..', 'web-next-dist');
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), 'data');
 const PORT = Number(process.env.PORT || 8788);
 const HOST = process.env.HOST || '0.0.0.0';

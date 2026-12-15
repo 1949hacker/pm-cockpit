@@ -9,7 +9,7 @@ compatibility_flags = ["nodejs_compat"]
 
 # 静态资源（前端）由 Worker 直接托管
 [assets]
-directory = "../web"
+directory = "../web-next-dist"
 binding = "ASSETS"
 
 # D1 数据库绑定

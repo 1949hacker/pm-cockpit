@@ -1,0 +1,202 @@
+@import "tailwindcss";
+
+/* ============================================================
+   设计令牌
+   参照 Linear 的密度与克制，但为中文排版单独调过：
+   中文没有词间空格，字号略小、行高略大才不显拥挤。
+   ============================================================ */
+@theme {
+  --color-canvas:      #f7f8fa;
+  --color-surface:     #ffffff;
+  --color-surface-2:   #fbfcfd;
+  --color-overlay:     rgba(23, 26, 33, 0.44);
+
+  --color-line:        #e6e8ec;
+  --color-line-soft:   #f0f1f4;
+  --color-line-strong: #d4d7de;
+
+  --color-ink:         #14161a;
+  --color-ink-2:       #3d4250;
+  --color-ink-3:       #6b7280;
+  --color-ink-4:       #9aa0ac;
+
+  --color-brand:       #3b5bdb;
+  --color-brand-ink:   #2f4bc0;
+  --color-brand-soft:  #eef1fd;
+  --color-brand-line:  #c7d0f8;
+
+  --color-g:           #2f9e5e;
+  --color-g-ink:       #23804c;
+  --color-g-soft:      #eaf7ef;
+  --color-b:           #3b5bdb;
+  --color-b-ink:       #2f4bc0;
+  --color-b-soft:      #eef1fd;
+  --color-y:           #c07d10;
+  --color-y-ink:       #9a6209;
+  --color-y-soft:      #fdf5e4;
+  --color-r:           #d0453b;
+  --color-r-ink:       #b0352c;
+  --color-r-soft:      #fdeeed;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --shadow-xs: 0 1px 2px rgba(20, 22, 26, 0.05);
+  --shadow-sm: 0 1px 3px rgba(20, 22, 26, 0.07), 0 1px 2px rgba(20, 22, 26, 0.04);
+  --shadow-md: 0 4px 12px rgba(20, 22, 26, 0.08);
+  --shadow-lg: 0 12px 32px rgba(20, 22, 26, 0.14);
+  --shadow-pop: 0 16px 48px rgba(20, 22, 26, 0.18);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+               "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  * { border-color: var(--color-line); }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "tnum" 0;
+  }
+
+  /* 中文正文首行不缩进，标题用字重与字距建立层级（中文没有粗细以外的层级手段） */
+  h1, h2, h3, h4 {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+  }
+
+  button { font-family: inherit; font-size: inherit; cursor: pointer; }
+  input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+  a { color: inherit; text-decoration: none; }
+
+  ::selection { background: var(--color-brand-soft); }
+
+  /* 滚动条：细、淡、不抢视线 */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: #d8dbe2; border-radius: 99px;
+    border: 3px solid transparent; background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: #b9bec9; background-clip: content-box; }
+}
+
+@layer components {
+  /* ---------- 数字：等宽对齐，扫读时不跳 ---------- */
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+  /* ---------- 面板 ---------- */
+  .panel {
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xs);
+  }
+
+  /* ---------- 可编辑区域：聚焦时给出明确但不刺眼的反馈 ---------- */
+  .editable {
+    outline: none;
+    border-radius: var(--radius-xs);
+    transition: background 0.12s, box-shadow 0.12s;
+    cursor: text;
+  }
+  .editable:hover { background: var(--color-surface-2); }
+  .editable:focus {
+    background: #fff;
+    box-shadow: 0 0 0 2px var(--color-brand-line);
+  }
+  .editable:empty::before {
+    content: attr(data-placeholder);
+    color: var(--color-ink-4);
+  }
+
+  /* ---------- 拖拽态 ---------- */
+  .dragging-card {
+    opacity: 0.4;
+    filter: saturate(0.6);
+  }
+  .drag-overlay-card {
+    box-shadow: var(--shadow-pop);
+    transform: rotate(-1.5deg) scale(1.02);
+    cursor: grabbing;
+  }
+  .drop-target-col {
+    background: var(--color-brand-soft);
+    box-shadow: inset 0 0 0 2px var(--color-brand-line);
+  }
+
+  /* ---------- 表格 ---------- */
+  .tbl {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12.5px;
+  }
+  .tbl thead th {
+    position: sticky; top: 0; z-index: 2;
+    background: var(--color-surface-2);
+    color: var(--color-ink-3);
+    font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+    text-align: left; padding: 8px 12px;
+    border-bottom: 1px solid var(--color-line);
+    white-space: nowrap;
+  }
+  .tbl tbody td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--color-line-soft);
+    vertical-align: top; line-height: 1.55;
+  }
+  .tbl tbody tr:last-child td { border-bottom: none; }
+  .tbl tbody tr { transition: background 0.1s; }
+  .tbl tbody tr:hover { background: var(--color-surface-2); }
+  .tbl tbody tr.is-drop-over td { background: var(--color-brand-soft); }
+
+  /* ---------- 徽标 ---------- */
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 1px 7px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; line-height: 18px;
+    white-space: nowrap;
+  }
+  .dot { width: 6px; height: 6px; border-radius: 99px; flex: none; }
+
+  /* ---------- 命令面板 ---------- */
+  .cmdk-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px; border-radius: var(--radius-sm);
+    cursor: pointer; font-size: 13px;
+  }
+  .cmdk-item[data-active="true"] { background: var(--color-brand-soft); color: var(--color-brand-ink); }
+
+  /* ---------- 动画 ---------- */
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slide-up { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+  @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+  .animate-fade { animation: fade-in 0.16s var(--ease-out); }
+  .animate-slide-up { animation: slide-up 0.18s var(--ease-out); }
+  .skeleton {
+    background: linear-gradient(90deg, #f0f1f4 25%, #f7f8fa 50%, #f0f1f4 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s infinite;
+  }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+}
