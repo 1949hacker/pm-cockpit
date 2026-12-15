@@ -8,6 +8,9 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cockpit
     steps:
       - uses: actions/checkout@v4
 
@@ -19,20 +22,31 @@ jobs:
       - name: Install wrangler
         run: npm install -g wrangler@latest
 
+      # 初始内容放进静态资源目录，Worker 首次启动时从 ASSETS 读取
+      - name: Prepare seed asset
+        run: |
+          mkdir -p web
+          cp seed/seed.json web/seed.json
+
       - name: Apply D1 migrations
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          wrangler d1 execute pm-cockpit-db --remote --file=./deploy/schema.sql
+          npx wrangler d1 execute pm-cockpit-db --remote --config deploy/wrangler.toml --file=deploy/schema.sql
 
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: wrangler deploy
+        run: npx wrangler deploy --config deploy/wrangler.toml
 
-# 说明：
-# 1. 在 GitHub 仓库 Settings → Secrets and variables → Actions 里添加两个 secret：
-#    CLOUDFLARE_API_TOKEN（Workers 部署权限）、CLOUDFLARE_ACCOUNT_ID
-# 2. deploy/schema.sql 由 npm run schema 生成
+# 使用说明（模板用户必读）
+# 1. 先在 cockpit/deploy/wrangler.toml 里填好你自己的：
+#      database_id（npx wrangler d1 create pm-cockpit-db 得到的）
+#      INIT_ADMIN_PASSWORD / INIT_VIEW_PASSWORD
+#      GITHUB_REPO（可选，用于自动备份）
+# 2. 在仓库 Settings → Secrets and variables → Actions 里添加两个 secret：
+#      CLOUDFLARE_API_TOKEN（Workers 部署权限）、CLOUDFLARE_ACCOUNT_ID
+# 3. 之后每次 push 到 main 就会自动部署。
+# 详细步骤见 cockpit/README.md
