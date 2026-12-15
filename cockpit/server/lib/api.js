@@ -266,28 +266,9 @@ export class Api {
       return json({ diff: diffDocs(JSON.parse(ra.content), JSON.parse(rb.content)) });
     }
 
-    if (p === '/api/export/html' && method === 'GET'){
-      const region = url.searchParams.get('region') || '';
-      let doc;
-      if (region){
-        const row = await this.repo.getDoc(ws.id, region);
-        if (!row) return err('文档不存在', 404);
-        doc = JSON.parse(row.content);
-      } else {
-        /* 总览：与文档接口一致，聚合各属地 */
-        const regions = await this.repo.listRegions(ws.id);
-        const docs = [], labels = [];
-        for (const rg of regions){
-          const row = await this.repo.getDoc(ws.id, rg.id);
-          if (!row) continue;
-          docs.push(JSON.parse(row.content));
-          labels.push(rg.name);
-        }
-        if (!docs.length) return err('没有可导出的内容', 404);
-        doc = mergeDocs(docs, labels);
-      }
-      return this.exportHtml(doc);
-    }
+    /* 说明：HTML / PNG / JSON 导出由前端完成（web-next/src/lib/export.ts）。
+       旧的服务端导出端点已下线 —— 它依赖随前端重写删除的旧样式表，
+       产出的页面没有样式。 */
 
     if (p === '/api/backup' && method === 'POST'){
       const { runBackup } = await import('./backup.js');
@@ -323,17 +304,6 @@ export class Api {
     }
 
     return err('接口不存在: ' + p, 404);
-  }
-
-  /** 取站点样式表（导出单文件时内联） */
-  async getCss(){
-    if (this._css) return this._css;
-    let css = this.env.INLINE_CSS || '';
-    if (!css && this.env.GET_CSS){
-      try { css = await this.env.GET_CSS(); } catch (_) { css = ''; }
-    }
-    this._css = css || '';
-    return this._css;
   }
 
   isHttps(req){
@@ -548,104 +518,4 @@ export class Api {
       kpis: resolveKpis(doc)
     });
   }
-
-  async exportHtml(doc){
-    /* 导出为独立可打开的单文件：内联 CSS + 结构化内容 */
-    const css = await this.getCss();
-    /* 把派生指标（KPI 数值）一并带出，导出文件才能显示数字 */
-    const exportDoc = Object.assign({}, doc, { _kpis: resolveKpis(doc) });
-    const payload = JSON.stringify(exportDoc).replace(/</g, '\\u003c');
-    const html = `<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${esc(doc.workspace && doc.workspace.title || 'PM Cockpit')}</title>
-<style>${css}</style></head>
-<body class="exporting"><div id="root"></div>
-<script type="application/json" id="cockpit-data">${payload}</script>
-<script>
-(function(){
-  var data = JSON.parse(document.getElementById('cockpit-data').textContent);
-  var out = [];
-  /* 必须先赋值再渲染：renderBlock 在下方循环里就会用到 */
-  var FIELD_LABEL = { own:'执行人', src:'来源', dsc:'说明', need:'需求',
-    blk:'卡点', imp:'影响', evi:'依据', std:'完成标准', nod:'节点' };
-  function esc(s){ return String(s == null ? '' : s).replace(/[&<>]/g, function(c){
-    return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
-  (data.tiers||[]).forEach(function(tier){
-    out.push('<div class="layer"><div class="layer-h"><span class="lv">'+esc(tier.level)+'</span>'+
-      '<span class="who">'+esc(tier.title)+'</span></div><div class="layer-b">');
-    (tier.blocks||[]).forEach(function(b){ out.push(renderBlock(b)); });
-    out.push('</div></div>');
-  });
-  function renderBlock(b){
-    if (b.type === 'kpi'){
-      var items = (b.items || []).map(function(it){
-        var found = (data._kpis || []).filter(function(k){ return k.id === it.id; })[0];
-        return { label: it.label, tone: it.tone, value: found ? found.value : (it.value || 0) };
-      });
-      var kh = '<div class="kpis">';
-      items.forEach(function(it){
-        kh += '<div class="kpi '+(it.tone||'b')+'"><div class="n">'+esc(it.value)+
-              '</div><div class="l">'+esc(it.label)+'</div></div>';
-      });
-      return kh + '</div>';
-    }
-    if (b.type === 'table'){
-      var h = '<table><thead><tr>';
-      (b.columns||[]).forEach(function(c){ h += '<th>'+esc(c.label)+'</th>'; });
-      h += '</tr></thead><tbody>';
-      (b.rows||[]).forEach(function(r){
-        h += '<tr>';
-        (b.columns||[]).forEach(function(c){ h += '<td>'+esc(r.cells && r.cells[c.id] || '')+'</td>'; });
-        h += '</tr>';
-      });
-      return h + '</tbody></table>';
-    }
-    if (b.type === 'kanban'){
-      var h = '<div class="kb">';
-      (b.columns||[]).forEach(function(col){
-        h += '<div class="col"><div class="col-h"><div class="nm">'+esc(col.title)+'</div></div>';
-        (b.cards||[]).filter(function(c){ return c.columnId === col.id; }).forEach(function(c){
-          h += '<div class="card open"><div class="ct">'+esc(c.title)+'</div>';
-          (c.fields ? Object.keys(c.fields) : []).forEach(function(f){
-            if (!c.fields[f]) return;
-            h += '<div class="row"><div class="k">'+esc(FIELD_LABEL[f] || f)+'</div>'+
-                 '<div class="v">'+esc(c.fields[f])+'</div></div>';
-          });
-          h += '</div>';
-        });
-        h += '</div>';
-      });
-      return h + '</div>';
-    }
-    if (b.type === 'onething'){
-      return '<div class="onething"><div class="t">'+esc(b.title)+'</div><div class="d">'+esc(b.body)+'</div>'+
-             (b.why ? '<div class="why">'+esc(b.why)+'</div>' : '')+'</div>';
-    }
-    if (b.type === 'status'){
-      return '<div class="status"><span class="badge '+esc(b.tone)+'">'+esc(b.label)+'</span>'+
-             (b.escalateIf ? '<span class="thr">转为红灯的条件：'+esc(b.escalateIf)+'</span>' : '')+'</div>';
-    }
-    if (b.type === 'calendar'){
-      return '<div class="sub-h"><div class="bar"></div><h3>'+esc(b.title || '当月日历')+'</h3></div>'+
-             '<div class="cal-legend"><b>绿=工作日</b>　<b>蓝=休息日</b>　<b>橙=节假日</b></div>';
-    }
-    if (b.type === 'milestones'){
-      return '<div class="sub-h"><div class="bar"></div><h3>'+esc(b.title || '关键节点')+'</h3>'+
-             '<span class="hint">每月一个节点 · 到期回顾</span></div>';
-    }
-    if (b.type === 'text'){
-      return '<div class="rt">'+esc(b.text)+'</div>';
-    }
-    return '';
-  }
-  document.getElementById('root').innerHTML = out.join('');
-})();
-</script></body></html>`;
-    return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
-  }
-}
-
-function esc(s){
-  return String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;' }[c]));
 }

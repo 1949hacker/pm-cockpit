@@ -34,10 +34,6 @@ const env = {
   STORE: new SqliteStore(sqlite),
   SEED_DOC: seedDoc,
   GET_SEED: async () => seedDoc,
-  GET_CSS: async () => {
-    try { return fs.readFileSync(path.join(WEB_DIR, 'css', 'cockpit.css'), 'utf8'); }
-    catch (_) { return ''; }
-  },
   INIT_ADMIN_USER: process.env.INIT_ADMIN_USER || 'admin',
   INIT_ADMIN_PASSWORD: process.env.INIT_ADMIN_PASSWORD || 'admin',
   INIT_VIEW_PASSWORD: process.env.INIT_VIEW_PASSWORD || '123456',
@@ -45,7 +41,6 @@ const env = {
   GITHUB_REPO: process.env.GITHUB_REPO || '',
   GITHUB_BRANCH: process.env.GITHUB_BRANCH || 'main',
   GITHUB_BACKUP_BRANCH: process.env.GITHUB_BACKUP_BRANCH || 'backups',
-  INLINE_CSS: process.env.INLINE_CSS || '',
   FORCE_SECURE_COOKIE: process.env.FORCE_SECURE_COOKIE || '0'
 };
 const api = new Api(env);

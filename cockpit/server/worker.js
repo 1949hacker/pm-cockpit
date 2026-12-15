@@ -14,14 +14,6 @@ function getApi(env){
     apiPromise = new Api({
       ...env,
       STORE: store,
-      /* 从静态资源绑定读取样式表，供导出单文件时内联 */
-      GET_CSS: async () => {
-        if (!env.ASSETS) return '';
-        try {
-          const res = await env.ASSETS.fetch(new Request('https://assets.local/css/cockpit.css'));
-          return res.ok ? await res.text() : '';
-        } catch (_) { return ''; }
-      },
       /* 初始内容：静态资源里的 seed.json */
       GET_SEED: async () => {
         if (env.SEED_DOC) return env.SEED_DOC;
@@ -41,13 +33,6 @@ function buildEnv(env){
   return {
     ...env,
     STORE: new D1Store(env.DB),
-    GET_CSS: async () => {
-      if (!env.ASSETS) return '';
-      try {
-        const res = await env.ASSETS.fetch(new Request('https://assets.local/css/cockpit.css'));
-        return res.ok ? await res.text() : '';
-      } catch (_) { return ''; }
-    },
     GET_SEED: async () => {
       if (env.SEED_DOC) return env.SEED_DOC;
       if (!env.ASSETS) return '';
