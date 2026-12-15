@@ -14,54 +14,43 @@ import {
 } from '@dnd-kit/core';
 import { cn } from '../lib/utils';
 import { Badge } from '../lib/ui';
+import { nodeLabel } from '../lib/fields';
+import * as ops from '../lib/docops';
 import type { Block, Card } from '../lib/types';
 
 /* ============================================================
    看板（dnd-kit）
    · 跨列拖动 = 改状态（松手即生效）
+   · 同列内拖动 = 改顺序
    · 拖动中只显示紧凑卡片（标题 + 状态），长内容不挡视线
-   · 拖动手柄与卡片点击（展开/收起）互不干扰
+   · 拖动手柄与卡片点击（展开详情）互不干扰
    · 键盘可达：空格抓起、方向键移动、空格放下、Esc 取消
    ============================================================ */
 
-const NODE_LABEL: Record<string, string> = {
-  g: '已完成', b: '进行中', y: '等回复', a: '受阻',
-  n: '待启动', r: '待批', p: '待决策', o: '条件触发'
-};
 const NODE_TONE: Record<string, any> = {
-  已完成: 'g', 进行中: 'b', 等回复: 'y', 受阻: 'a',
-  待启动: 'n', 待批: 'r', 待决策: 'p', 条件触发: 'o'
+  g: 'g', b: 'b', y: 'y', a: 'a', n: 'n', r: 'r', p: 'p', o: 'o'
 };
-
-function nodeLabel(st: string) {
-  return NODE_LABEL[st] || '待启动';
-}
 
 /* ---------- 可拖拽卡片 ---------- */
 function DraggableCard({
   card,
   disabled,
-  isOpen,
-  onToggle,
-  children
+  onOpen
 }: {
   card: Card;
   disabled: boolean;
-  isOpen: boolean;
-  onToggle: () => void;
-  children?: React.ReactNode;
+  onOpen: () => void;
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: card.id,
     disabled
   });
-  const tone = NODE_TONE[nodeLabel(card.node?.st || 'n')] || 'n';
+  const tone = NODE_TONE[card.node?.st || 'n'] || 'n';
+  const blocker = card.fields?.blk;
+  const owner = card.fields?.own;
 
   return (
-    <div
-      ref={setNodeRef}
-      className={cn('group relative', isDragging && 'opacity-30')}
-    >
+    <div ref={setNodeRef} className={cn('group relative', isDragging && 'opacity-30')}>
       <div
         className={cn(
           'rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)]',
@@ -70,7 +59,7 @@ function DraggableCard({
         )}
       >
         <div className="flex items-start gap-1.5 px-2 pt-2">
-          {/* 拖动手柄：独立于内容，避免与点击展开冲突 */}
+          {/* 拖动手柄：独立于内容，避免与点击冲突 */}
           {!disabled && (
             <button
               type="button"
@@ -83,26 +72,36 @@ function DraggableCard({
               ⠿
             </button>
           )}
-          <div
-            className="min-w-0 flex-1 cursor-pointer pr-2"
-            onClick={onToggle}
+          <button
+            type="button"
+            onClick={onOpen}
+            className="min-w-0 flex-1 cursor-pointer pr-2 text-left"
           >
             <div className="text-[12.5px] font-semibold leading-snug text-[var(--color-ink)]">
               {card.title || '未命名'}
             </div>
-            {card.fields?.own ? (
-              <div className="mt-0.5 truncate text-[11px] text-[var(--color-ink-4)]">
-                {card.fields.own}
+            {blocker ? (
+              <div className="mt-1 line-clamp-2 rounded bg-[var(--color-r-soft)] px-1.5 py-0.5 text-[10.5px] leading-relaxed text-[var(--color-r-ink)]">
+                卡点：{blocker}
               </div>
             ) : null}
+            {owner ? (
+              <div className="mt-1 truncate text-[11px] text-[var(--color-ink-4)]">
+                {owner}
+              </div>
+            ) : null}
+          </button>
+          <div className="mr-2 mt-[1px] flex shrink-0 flex-col items-end gap-1">
+            <Badge tone={tone} dot>
+              {nodeLabel(card.node?.st || 'n')}
+            </Badge>
+            {card.node?.d ? (
+              <span className="num text-[10.5px] text-[var(--color-ink-4)]">
+                {card.node.d}
+              </span>
+            ) : null}
           </div>
-          <Badge tone={tone} dot className="mr-2 mt-[1px] shrink-0">
-            {nodeLabel(card.node?.st || 'n')}
-          </Badge>
         </div>
-        {isOpen && children ? (
-          <div className="px-2.5 pb-2.5 pt-2">{children}</div>
-        ) : null}
       </div>
     </div>
   );
@@ -153,15 +152,14 @@ export function Kanban({
   block,
   editable,
   onChange,
-  renderCard
+  onOpenCard
 }: {
   block: Extract<Block, { type: 'kanban' }>;
   editable: boolean;
   onChange: (next: Extract<Block, { type: 'kanban' }>) => void;
-  renderCard?: (card: Card) => React.ReactNode;
+  onOpenCard?: (cardId: string) => void;
 }) {
   const [activeId, setActiveId] = React.useState<string | null>(null);
-  const [collapsed, setCollapsed] = React.useState<Record<string, boolean>>({});
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -171,21 +169,31 @@ export function Kanban({
   const cards = block.cards || [];
   const active = activeId ? cards.find((c) => c.id === activeId) : null;
 
-  const moveCard = (cardId: string, toCol: string) => {
-    const card = cards.find((c) => c.id === cardId);
-    if (!card || card.columnId === toCol) return;
-    onChange({
-      ...block,
-      cards: cards.map((c) => (c.id === cardId ? { ...c, columnId: toCol } : c))
-    });
-  };
-
   const onDragEnd = (e: DragEndEvent) => {
     setActiveId(null);
     const cardId = String(e.active.id);
     const overId = e.over ? String(e.over.id) : null;
     if (!overId) return;
-    if (block.columns.some((c) => c.id === overId)) moveCard(cardId, overId);
+
+    /* 落在列上 = 改状态；落在卡片上 = 插到那张卡前面 */
+    if (block.columns.some((c) => c.id === overId)) {
+      const card = cards.find((c) => c.id === cardId);
+      if (!card) return;
+      if (card.columnId === overId) {
+        /* 同列：落到列里，插到该列最后一张之前 */
+        const colCards = cards.filter((c) => c.columnId === overId && c.id !== cardId);
+        const last = colCards[colCards.length - 1];
+        if (!last) return;
+        onChange(ops.moveCardIn(block, cardId, last.id, overId));
+      } else {
+        onChange(ops.setCard(block, cardId, { columnId: overId }));
+      }
+      return;
+    }
+
+    const target = cards.find((c) => c.id === overId);
+    if (!target) return;
+    onChange(ops.moveCardIn(block, cardId, target.id, target.columnId));
   };
 
   return (
@@ -206,12 +214,18 @@ export function Kanban({
                   key={card.id}
                   card={card}
                   disabled={!editable}
-                  isOpen={!collapsed[card.id]}
-                  onToggle={() => setCollapsed((s) => ({ ...s, [card.id]: !!s[card.id] }))}
-                >
-                  {renderCard ? renderCard(card) : null}
-                </DraggableCard>
+                  onOpen={() => onOpenCard?.(card.id)}
+                />
               ))}
+              {editable ? (
+                <button
+                  type="button"
+                  onClick={() => onChange(ops.addCard(block, col.id))}
+                  className="rounded-md border border-dashed border-[var(--color-line-strong)] py-1.5 text-[11.5px] text-[var(--color-ink-4)] transition-colors hover:border-[var(--color-brand-line)] hover:bg-[var(--color-surface)] hover:text-[var(--color-brand-ink)]"
+                >
+                  ＋ 加卡
+                </button>
+              ) : null}
             </DroppableColumn>
           );
         })}
@@ -224,7 +238,7 @@ export function Kanban({
               <span className="text-[12.5px] font-semibold text-[var(--color-ink)]">
                 {active.title || '未命名'}
               </span>
-              <Badge tone={NODE_TONE[nodeLabel(active.node?.st || 'n')] || 'n'} dot className="ml-auto">
+              <Badge tone={NODE_TONE[active.node?.st || 'n'] || 'n'} dot className="ml-auto">
                 {nodeLabel(active.node?.st || 'n')}
               </Badge>
             </div>

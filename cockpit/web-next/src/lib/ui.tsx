@@ -123,7 +123,7 @@ export function CardHeader({
   hint,
   right,
   ...props
-}: React.HTMLAttributes<HTMLDivElement> & {
+}: Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> & {
   title: React.ReactNode;
   hint?: React.ReactNode;
   right?: React.ReactNode;

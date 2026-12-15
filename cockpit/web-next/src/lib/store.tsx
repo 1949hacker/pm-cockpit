@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { api, type Bootstrap } from './api';
-import type { Doc, Region } from './types';
+import type { Card, Doc, Region } from './types';
+import * as ops from './docops';
 
 /* ============================================================
    状态层
@@ -25,6 +26,8 @@ interface AppState {
   readOnly: boolean;
   saving: boolean;
   error: string | null;
+  /** 正在编辑的卡片 */
+  cardEditor: { blockId: string; cardId: string } | null;
 }
 
 interface AppActions {
@@ -36,6 +39,15 @@ interface AppActions {
   patch: (updater: (d: Doc) => Doc) => void;
   /** 局部即时更新（拖拽等高频操作）：先改内存，不触发文档级保存 */
   patchLocal: (updater: (d: Doc) => Doc) => void;
+  /** 更新属地设置（工作日 / 节假日 / 覆盖），立即同步到内存 */
+  updateRegion: (id: string, patch: Partial<Region>) => Promise<void>;
+  /** 打开卡片详情编辑器 */
+  openCard: (blockId: string, cardId: string) => void;
+  closeCard: () => void;
+  /** 修改当前打开的卡片 */
+  updateCard: (patch: Partial<Card>) => void;
+  /** 删除当前打开的卡片 */
+  deleteCard: () => void;
   logout: () => Promise<void>;
   reload: () => Promise<void>;
   setError: (e: string | null) => void;
@@ -64,7 +76,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     editing: false,
     readOnly: false,
     saving: false,
-    error: null
+    error: null,
+    cardEditor: null
   });
 
   const saveTimer = React.useRef<number | null>(null);
@@ -153,6 +166,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       patchLocal: (updater) => {
         setState((s) => (s.doc ? { ...s, doc: updater(s.doc), dirty: true } : s));
+      },
+
+      openCard: (blockId, cardId) =>
+        setState((s) => ({ ...s, cardEditor: { blockId, cardId } })),
+
+      closeCard: () => setState((s) => ({ ...s, cardEditor: null })),
+
+      updateCard: (patch) => {
+        setState((s) => {
+          if (!s.doc || !s.cardEditor) return s;
+          const { blockId, cardId } = s.cardEditor;
+          const next = ops.replaceBlock(s.doc, blockId, (b: any) =>
+            b.type === 'kanban' ? ops.setCard(b, cardId, patch) : b
+          );
+          scheduleSave(s.regionId, next);
+          return { ...s, doc: next, dirty: true };
+        });
+      },
+
+      deleteCard: () => {
+        setState((s) => {
+          if (!s.doc || !s.cardEditor) return s;
+          const { blockId, cardId } = s.cardEditor;
+          const next = ops.replaceBlock(s.doc, blockId, (b: any) =>
+            b.type === 'kanban' ? ops.removeCard(b, cardId) : b
+          );
+          scheduleSave(s.regionId, next);
+          return { ...s, doc: next, dirty: true, cardEditor: null };
+        });
+      },
+
+      updateRegion: async (id, patch) => {
+        /* 先本地生效，界面立即响应；再落库 */
+        setState((s) => ({
+          ...s,
+          regions: s.regions.map((r) =>
+            r.id === id
+              ? { ...r, ...patch, settings: { ...r.settings, ...(patch.settings || {}) } }
+              : r
+          )
+        }));
+        try {
+          const res = await api.updateRegion(id, patch);
+          setState((s) => ({
+            ...s,
+            regions: s.regions.map((r) => (r.id === id ? res.region : r))
+          }));
+        } catch (e: any) {
+          setState((s) => ({ ...s, error: e.message }));
+        }
       },
 
       logout: async () => {

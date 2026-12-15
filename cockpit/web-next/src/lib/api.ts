@@ -88,6 +88,12 @@ export const api = {
       body: JSON.stringify(body)
     }),
 
+  updateMilestone: (id: string, body: Partial<Milestone>) =>
+    request<{ milestone: Milestone }>('/api/milestones/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    }),
+
   deleteMilestone: (id: string) =>
     request<{ ok: boolean }>('/api/milestones/' + encodeURIComponent(id), { method: 'DELETE' }),
 

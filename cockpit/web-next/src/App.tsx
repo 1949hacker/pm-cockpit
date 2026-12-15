@@ -7,6 +7,11 @@ import {
 import { CommandPalette, type CmdItem } from './components/CommandPalette';
 import { WatermarkLayer } from './components/Watermark';
 import { WatermarkDialog, AccountDialog } from './components/Dialogs';
+import { RegionDialog } from './components/RegionDialog';
+import { CardEditor } from './components/CardEditor';
+import { HistoryPanel } from './components/HistoryPanel';
+import { ReviewPanel } from './components/ReviewPanel';
+import { ExportDialog } from './components/ExportDialog';
 import { Overview } from './views/Overview';
 import { Decisions } from './views/Decisions';
 import { Execution } from './views/Execution';
@@ -134,6 +139,10 @@ function App() {
   const [wmOpen, setWmOpen] = React.useState(false);
   const [acctOpen, setAcctOpen] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [rgOpen, setRgOpen] = React.useState(false);
+  const [histOpen, setHistOpen] = React.useState(false);
+  const [reviewOpen, setReviewOpen] = React.useState(false);
+  const [exportOpen, setExportOpen] = React.useState(false);
   const [watermark, setWatermark] = React.useState<any>(null);
   const [wmSession, setWmSession] = React.useState<any>(null);
 
@@ -172,6 +181,21 @@ function App() {
     return () => document.removeEventListener('keydown', onKey);
   }, [actions]);
 
+  /* 当前打开的卡片（跨板块查找） —— 必须位于所有 early return 之前 */
+  const activeCard = React.useMemo(() => {
+    if (!doc || !app.cardEditor) return null;
+    for (const t of doc.tiers) {
+      for (const b of t.blocks) {
+        if (b.id !== app.cardEditor!.blockId) continue;
+        if (b.type === 'kanban') {
+          const c = b.cards.find((x) => x.id === app.cardEditor!.cardId);
+          if (c) return c;
+        }
+      }
+    }
+    return null;
+  }, [doc, app.cardEditor]);
+
   /* 命令面板条目 */
   const cmdItems: CmdItem[] = React.useMemo(() => {
     const items: CmdItem[] = [];
@@ -196,6 +220,27 @@ function App() {
       label: '立即保存',
       group: '操作',
       run: () => actions.save()
+    });
+    items.push({
+      id: 'history',
+      label: '版本历史',
+      hint: '查看与回滚历史版本',
+      group: '操作',
+      run: () => setHistOpen(true)
+    });
+    items.push({
+      id: 'review',
+      label: '月度回顾',
+      hint: '这个月变了什么',
+      group: '操作',
+      run: () => setReviewOpen(true)
+    });
+    items.push({
+      id: 'export',
+      label: '导出',
+      hint: 'PNG / HTML / JSON / 打印',
+      group: '操作',
+      run: () => setExportOpen(true)
     });
     items.push({
       id: 'wm',
@@ -257,9 +302,8 @@ function App() {
   if (!app.authed) return <Login />;
 
   const currentRegion = regions.find((r) => r.id === regionId);
+  const isOverview = regionId === '';
   const viewMeta = VIEWS.find((v) => v.key === view)!;
-
-
 
   return (
     <div className="min-h-screen">
@@ -299,7 +343,8 @@ function App() {
           {/* 属地切换 */}
           <div className="flex items-center gap-1.5">
             <span className="text-[11.5px] text-[var(--color-ink-4)]">属地</span>
-            <div className="flex gap-0.5 rounded-lg bg-[var(--color-line-soft)] p-0.5">
+            <div className="flex items-center gap-1">
+              <div className="flex gap-0.5 rounded-lg bg-[var(--color-line-soft)] p-0.5">
               <button
                 type="button"
                 onClick={() => actions.setRegion('')}
@@ -328,6 +373,15 @@ function App() {
                   {r.name}
                 </button>
               ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setRgOpen(true)}
+                title="属地设置（工作日 / 节假日）"
+                className="h-7 w-7 rounded-md text-[13px] text-[var(--color-ink-4)] transition-colors hover:bg-[var(--color-line-soft)] hover:text-[var(--color-ink-2)]"
+              >
+                ⚙
+              </button>
             </div>
           </div>
 
@@ -348,14 +402,35 @@ function App() {
               </kbd>
             </button>
 
-            {role === 'admin' && (
-              <Button
-                variant={editing ? 'subtle' : 'default'}
-                size="sm"
-                onClick={() => actions.toggleEdit()}
-              >
-                {editing ? '完成编辑' : '编辑'}
+            <div className="flex items-center gap-0.5">
+              <Button variant="ghost" size="sm" onClick={() => setHistOpen(true)} title="版本历史">
+                历史
               </Button>
+              <Button variant="ghost" size="sm" onClick={() => setReviewOpen(true)} title="月度回顾">
+                回顾
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setExportOpen(true)} title="导出">
+                导出
+              </Button>
+            </div>
+
+            {role === 'admin' && (
+              isOverview ? (
+                <span
+                  className="rounded-md bg-[var(--color-line-soft)] px-2 py-1 text-[11.5px] text-[var(--color-ink-4)]"
+                  title="总览是各属地的聚合视图，只读；切到具体属地即可编辑"
+                >
+                  总览只读
+                </span>
+              ) : (
+                <Button
+                  variant={editing ? 'subtle' : 'default'}
+                  size="sm"
+                  onClick={() => actions.toggleEdit()}
+                >
+                  {editing ? '完成编辑' : '编辑'}
+                </Button>
+              )
             )}
 
             <Button
@@ -440,6 +515,17 @@ function App() {
       />
       <WatermarkDialog open={wmOpen} onClose={() => setWmOpen(false)} value={watermark} onSave={setWatermark} />
       <AccountDialog open={acctOpen} onClose={() => setAcctOpen(false)} />
+      <RegionDialog open={rgOpen} onClose={() => setRgOpen(false)} region={currentRegion} />
+      <HistoryPanel open={histOpen} onClose={() => setHistOpen(false)} />
+      <ReviewPanel open={reviewOpen} onClose={() => setReviewOpen(false)} />
+      <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} />
+      <CardEditor
+        open={!!app.cardEditor}
+        card={activeCard}
+        onClose={() => actions.closeCard()}
+        onChange={(patch) => actions.updateCard(patch)}
+        onDelete={() => actions.deleteCard()}
+      />
     </div>
   );
 }

@@ -51,14 +51,7 @@ export function Calendar({ region, compact }: { region: Region; compact?: boolea
     const ov = { ...(region.settings.overrides || {}) };
     if (next === defaultType(d, region)) delete ov[key];
     else ov[key] = next;
-    actions.patchLocal((doc) => {
-      /* 属地设置独立于文档，走 regions 接口 */
-      return doc;
-    });
-    // 直接调用 API 更新属地
-    import('../lib/api').then(({ api }) =>
-      api.updateRegion(region.id, { settings: { ...region.settings, overrides: ov } })
-    );
+    actions.updateRegion(region.id, { settings: { ...region.settings, overrides: ov } });
   };
 
   const shift = (delta: number) => {

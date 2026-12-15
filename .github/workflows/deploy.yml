@@ -18,15 +18,23 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: cockpit/web-next/package-lock.json
+
+      - name: Install frontend deps
+        working-directory: cockpit/web-next
+        run: npm install
+
+      - name: Build frontend
+        working-directory: cockpit/web-next
+        run: npx vite build
 
       - name: Install wrangler
         run: npm install -g wrangler@latest
 
       # 初始内容放进静态资源目录，Worker 首次启动时从 ASSETS 读取
       - name: Prepare seed asset
-        run: |
-          mkdir -p web
-          cp seed/seed.json web/seed.json
+        run: cp seed/seed.json web-next-dist/seed.json
 
       - name: Apply D1 migrations
         env:

@@ -13,6 +13,7 @@ import type { Block, Region } from '../lib/types';
    ============================================================ */
 export function Overview({ region }: { region?: Region }) {
   const { doc, actions, editing, role, regions } = useApp();
+  const canEdit = editing && role === 'admin';
   if (!doc) return null;
 
   const l0 = doc.tiers.find((t) => t.level === 'L0');
@@ -64,7 +65,7 @@ export function Overview({ region }: { region?: Region }) {
               <CardBody className="py-3.5">
                 <BlockView
                   block={statusBlock}
-                  editable={editing && role === 'admin'}
+                  editable={canEdit}
                   onChange={(b) => patchBlock(statusBlock.id, b)}
                 />
               </CardBody>
@@ -76,7 +77,7 @@ export function Overview({ region }: { region?: Region }) {
               <CardBody className="py-3.5">
                 <BlockView
                   block={kpiBlock}
-                  editable={editing && role === 'admin'}
+                  editable={canEdit}
                   onChange={(b) => patchBlock(kpiBlock.id, b)}
                   kpiMap={kpiMap}
                 />
@@ -135,7 +136,7 @@ export function Overview({ region }: { region?: Region }) {
           <CardBody>
             <BlockView
               block={oneBlock}
-              editable={editing && role === 'admin'}
+              editable={canEdit}
               onChange={(b) => patchBlock(oneBlock.id, b)}
             />
           </CardBody>

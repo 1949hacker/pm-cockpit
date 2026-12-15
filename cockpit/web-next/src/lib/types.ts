@@ -51,6 +51,10 @@ export type Block =
   | { id: string; type: 'milestones'; title: string; period: string };
 
 export interface Col { id: string; label: string; type?: string; }
+
+export type TableBlock = Extract<Block, { type: 'table' }>;
+export type KanbanBlock = Extract<Block, { type: 'kanban' }>;
+export type MilestonesBlock = Extract<Block, { type: 'milestones' }>;
 export interface KpiItem {
   id: string;
   label: string;
