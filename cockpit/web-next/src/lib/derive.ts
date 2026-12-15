@@ -33,6 +33,9 @@ export function resolveKpiMap(doc: Doc | null): Record<string, number> {
       b.items.forEach((it: KpiItem) => {
         if (it.source && it.source.kind === 'kanbanColumn' && it.source.ref) {
           out[it.id] = counts[it.source.ref] || 0;
+        } else if (it.source && it.source.kind === 'tableRows') {
+          /* 与服务端 resolveKpis 保持一致：行数来源取 source.count */
+          out[it.id] = (it.source as any).count || 0;
         } else {
           out[it.id] = it.value || 0;
         }
