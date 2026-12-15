@@ -230,9 +230,11 @@ export function emptyBlock(type: string): Block {
       Object.assign(b, {
         title: '',
         hint: '',
+        /* 列 ID 必须唯一：KPI 按看板列 id 统计，
+           若新表沿用 c1/c2，会与主看板的同名列撞车，数字就错了。 */
         columns: [
-          { id: 'c1', label: '事项', type: 'text' },
-          { id: 'c2', label: '状态', type: 'status' }
+          { id: uid('col'), label: '事项', type: 'text' },
+          { id: uid('col'), label: '状态', type: 'status' }
         ],
         rows: []
       });
@@ -242,9 +244,9 @@ export function emptyBlock(type: string): Block {
         title: '进展看板',
         hint: '',
         columns: [
-          { id: 'c1', title: '进行中', tone: 'b' },
-          { id: 'c2', title: '受阻', tone: 'a' },
-          { id: 'c3', title: '已完成', tone: 'g' }
+          { id: uid('col'), title: '进行中', tone: 'b' },
+          { id: uid('col'), title: '受阻', tone: 'a' },
+          { id: uid('col'), title: '已完成', tone: 'g' }
         ],
         cards: []
       });
