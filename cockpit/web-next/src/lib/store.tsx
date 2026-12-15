@@ -224,6 +224,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
 
       reload: async () => {
+        /* 属地列表也要刷新 —— 新增属地后顶栏必须立刻出现，否则像是没生效 */
+        try {
+          const r = await api.regions();
+          setState((s) => ({ ...s, regions: r.regions || s.regions }));
+        } catch (_) {
+          /* 刷新失败不影响文档加载 */
+        }
         await loadDoc(state.regionId);
       },
 
