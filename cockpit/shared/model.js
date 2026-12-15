@@ -364,9 +364,31 @@ export function mergeDocs(docs, labels){
     for (const tier of (base.tiers || [])){
       const ot = (d.tiers || []).find(x => x.level === tier.level);
       if (!ot) continue;
-      (ot.blocks || []).forEach((ob, bi) => {
-        const bb = (tier.blocks || [])[bi];
-        if (!bb){ tier.blocks.push(deepClone(ob)); return; }
+      (ot.blocks || []).forEach((ob) => {
+        /* 按结构找对应板块，而不是按位置 ——
+           两个属地的板块结构不同时，按位置配对会整块丢掉后者的内容。 */
+        const bb = (tier.blocks || []).find(x =>
+          x.type === ob.type &&
+          (x.title || '') === (ob.title || '') &&
+          sameShape(x, ob)
+        );
+        if (!bb){
+          /* 没有对应板块 —— 作为独立板块并入，绝不丢弃内容 */
+          const extra = deepClone(ob);
+          if (extra.type === 'table'){
+            (extra.rows || []).forEach(r => {
+              r.origin = srcName;
+              r.id = srcName + '_' + r.id;
+            });
+          } else if (extra.type === 'kanban'){
+            (extra.cards || []).forEach(c => {
+              c.origin = srcName;
+              c.id = srcName + '_' + c.id;
+            });
+          }
+          tier.blocks.push(extra);
+          return;
+        }
         if (bb.type === 'table' && ob.type === 'table'){
           (ob.rows || []).forEach(r => {
             r.origin = srcName;
@@ -385,6 +407,21 @@ export function mergeDocs(docs, labels){
     }
   }
   return base;
+}
+
+/** 两个板块是否「同一张表/同一块看板」：列（列）结构一致 */
+function sameShape(a, b){
+  if (a.type === 'table' && b.type === 'table'){
+    const ac = (a.columns || []).map(c => c.id).sort().join(',');
+    const bc = (b.columns || []).map(c => c.id).sort().join(',');
+    return ac === bc;
+  }
+  if (a.type === 'kanban' && b.type === 'kanban'){
+    const ac = (a.columns || []).map(c => c.id).sort().join(',');
+    const bc = (b.columns || []).map(c => c.id).sort().join(',');
+    return ac === bc;
+  }
+  return true;
 }
 
 /* ---------- 导出辅助（服务端渲染与前端共用） ---------- */
