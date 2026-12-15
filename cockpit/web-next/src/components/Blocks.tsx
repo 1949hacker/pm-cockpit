@@ -18,7 +18,8 @@ export function BlockView({
   onChange,
   region,
   kpiMap,
-  onOpenCard
+  onOpenCard,
+  statusKind
 }: {
   block: Block;
   editable: boolean;
@@ -26,6 +27,8 @@ export function BlockView({
   region?: Region;
   kpiMap?: Record<string, number>;
   onOpenCard?: (blockId: string, cardId: string) => void;
+  /** 状态列的语义：决策类（待批/待决策/待确认）还是执行类（进行中/受阻…） */
+  statusKind?: 'st' | 'ex';
 }) {
   switch (block.type) {
     case 'status':
@@ -158,7 +161,14 @@ export function BlockView({
       );
 
     case 'table':
-      return <TableBlock block={block} editable={editable} onChange={onChange} />;
+      return (
+        <TableBlock
+          block={block}
+          editable={editable}
+          onChange={onChange}
+          statusKind={statusKind}
+        />
+      );
 
     case 'kanban':
       return (
@@ -201,11 +211,13 @@ export function BlockView({
 function TableBlock({
   block,
   editable,
-  onChange
+  onChange,
+  statusKind
 }: {
   block: TableBlock;
   editable: boolean;
   onChange: (b: Block) => void;
+  statusKind?: 'st' | 'ex';
 }) {
   const setCell = (rowId: string, colId: string, v: string) =>
     onChange(ops.setCell(block, rowId, colId, v));
@@ -265,7 +277,9 @@ function TableBlock({
               <tr key={row.id} className="group">
                 {block.columns.map((c) => {
                   if (c.type === 'status') {
-                    const opts = c.label === '状态' ? EX_STATUS : ST_STATUS;
+                    /* 决策类表（L1）与执行类表（L2）的状态语义不同，
+                       由调用方按层级指定，不靠列标题文字判断 —— 标题可改。 */
+                    const opts = statusKind === 'st' ? ST_STATUS : EX_STATUS;
                     return (
                       <td key={c.id}>
                         {editable ? (

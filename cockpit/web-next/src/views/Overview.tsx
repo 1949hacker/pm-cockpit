@@ -37,18 +37,22 @@ export function Overview({ region }: { region?: Region }) {
   const oneBlock = l0?.blocks.find((b) => b.type === 'onething');
   const calBlock = l0?.blocks.find((b) => b.type === 'calendar');
 
-  /* 待决策数：来自 L1 决策表中状态为「待决策 / 待批 / 待确认」的行 */
-  const decisionTable = l1?.blocks.find(
-    (b) => b.type === 'table' && b.title.includes('拍板')
-  ) as Extract<Block, { type: 'table' }> | undefined;
+  /* 待决策数：L1 层所有表格中处于「待批 / 待决策 / 待确认」的行。
+     按层级聚合而非标题匹配 —— 板块标题可改，计数不能跟着失效。 */
+  const DECISION_STATES = ['r', 'y', 'b'];
   const pendingDecisions =
-    decisionTable?.rows.filter((r) => ['r', 'y', 'b'].includes(r.status)).length || 0;
+    (l1?.blocks || [])
+      .filter((b) => b.type === 'table')
+      .reduce(
+        (n, b) => n + b.rows.filter((r) => DECISION_STATES.indexOf(r.status) >= 0).length,
+        0
+      ) || 0;
 
-  /* 受阻数：来自 L2 动作清单中状态为受阻的行 */
-  const actionTable = l2?.blocks.find(
-    (b) => b.type === 'table' && b.title.includes('动作')
-  ) as Extract<Block, { type: 'table' }> | undefined;
-  const blocked = actionTable?.rows.filter((r) => r.status === 'a').length || 0;
+  /* 受阻数：L2 层所有表格中状态为「受阻」的行 */
+  const blocked =
+    (l2?.blocks || [])
+      .filter((b) => b.type === 'table')
+      .reduce((n, b) => n + b.rows.filter((r) => r.status === 'a').length, 0) || 0;
 
   const calRegion =
     regions.find((r) => r.id === calBlock?.regionId) ||

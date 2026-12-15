@@ -123,6 +123,7 @@ export function TierBlocks({ level }: { level: 'L1' | 'L2' }) {
               editable={canEdit}
               onChange={(nb) => patchBlock(b.id, nb)}
               onOpenCard={(blockId, cardId) => actions.openCard(blockId, cardId)}
+              statusKind={level === 'L1' ? 'st' : 'ex'}
             />
           </CardBody>
         </Card>
