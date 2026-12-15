@@ -1,0 +1,13 @@
+# PM Cockpit Cloud
+# 构建产物 / 本地数据 / 依赖
+node_modules/
+data/
+.wrangler/
+.dev.vars
+
+# 初始内容是构建产物：由 CI 或 npm run schema 生成后拷入 web/
+cockpit/web/seed.json
+
+# 系统与编辑器
+.DS_Store
+*.log

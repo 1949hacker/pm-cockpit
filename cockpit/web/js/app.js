@@ -406,18 +406,22 @@ async function restoreRevision(id){
 }
 
 /* ---------- 月度回顾 ---------- */
-async function openReview(){
+async function openReview(periodOverride){
   const drawer = ensureDrawer('月度回顾');
   const body = drawer.querySelector('.drawer-b');
   body.innerHTML = '<div style="color:var(--ink-4);font-size:12.5px">加载中…</div>';
-  const period = periodOf();
+  const period = periodOverride || periodOf();
   try {
     const q = '?region=' + encodeURIComponent(state.regionId || '') + '&period=' + period;
     const res = await api('/api/review' + q);
     const d = res.diff;
     const st = res.stats.byNode || {};
-    let html = '<div class="fld"><label class="fld-l">回顾月份</label><input type="month" id="rv-period" value="' + period + '"></div>' +
-      '<button class="btn pri" id="rv-load" style="width:100%;margin-bottom:16px">切换月份</button>';
+    let html = '<div class="fld"><label class="fld-l">回顾月份</label>' +
+      '<input type="month" id="rv-period" value="' + period + '"></div>' +
+      '<div style="display:flex;gap:8px;margin-bottom:16px">' +
+      '<button class="btn pri" id="rv-load" style="flex:1">查看该月回顾</button>' +
+      '<button class="btn" id="rv-export" style="flex:1">导出</button>' +
+      '</div>';
     html += '<div class="stat-grid">' +
       '<div class="stat"><div class="v">' + (st.g || 0) + '</div><div class="l">已完成</div></div>' +
       '<div class="stat"><div class="v">' + (st.b || 0) + '</div><div class="l">进行中</div></div>' +
@@ -444,35 +448,50 @@ async function openReview(){
       esc(x.name || x.id) + '</span></div>');
     d.changed.forEach(x => html += '<div class="diff-row"><span class="dk chg">变更</span>' +
       '<span class="dn">' + esc(x.name || x.id) + '</span><span class="dd">' +
-      esc(x.field) + '：' + esc(String(x.from)) + ' → ' + esc(String(x.to)) + '</span></div>');
+      esc(x.fieldLabel || x.field) + '：' + esc(String(x.from)) + ' → ' + esc(String(x.to)) + '</span></div>');
     if (!d.added.length && !d.removed.length && !d.changed.length){
       html += '<div style="font-size:12.5px;color:var(--ink-4)">本月还没有记录到变化</div>';
     }
     html += '</div>';
-    html += '<div style="margin-top:18px"><button class="btn" id="rv-export" style="width:100%">导出本回顾（HTML）</button></div>';
     body.innerHTML = html;
 
+    /* 切换月份：原地重绘抽屉，不弹新窗口 */
     document.getElementById('rv-load').addEventListener('click', async () => {
       const p = document.getElementById('rv-period').value;
-      const r2 = await api('/api/review?region=' + encodeURIComponent(state.regionId || '') + '&period=' + p);
-      const w = window.open('', '_blank');
-      if (!w){ toast('浏览器拦截了弹窗'); return; }
-      w.document.write('<pre style="font-family:system-ui;padding:24px;white-space:pre-wrap">' +
-        '月度回顾 ' + monthLabel(p) + '\n\n' +
-        '已完成 ' + ((r2.stats.byNode||{}).g||0) + '　进行中 ' + ((r2.stats.byNode||{}).b||0) +
-        '　受阻 ' + ((r2.stats.byNode||{}).a||0) + '　待启动 ' + ((r2.stats.byNode||{}).n||0) + '\n\n' +
-        '新增 ' + r2.diff.added.length + '　移除 ' + r2.diff.removed.length + '　变更 ' + r2.diff.changed.length + '\n' +
-        '</pre>');
-      w.document.close();
+      if (!p){ toast('请选择月份'); return; }
+      const btn = document.getElementById('rv-load');
+      btn.disabled = true; btn.textContent = '加载中…';
+      await openReview(p);
     });
+
+    /* 导出：生成可打印的独立 HTML */
     document.getElementById('rv-export').addEventListener('click', async () => {
       const w = window.open('', '_blank');
-      if (!w){ toast('浏览器拦截了弹窗'); return; }
-      w.document.write('<pre style="font-family:system-ui;padding:24px;white-space:pre-wrap">' +
-        '月度回顾 ' + monthLabel(period) + '\n\n' +
-        '节点 ' + res.milestones.length + ' 个　新增 ' + d.added.length +
-        '　移除 ' + d.removed.length + '　变更 ' + d.changed.length + '\n' +
-        '</pre>');
+      if (!w){ toast('浏览器拦截了弹窗，请允许弹出窗口'); return; }
+      const rows = [];
+      rows.push('月度回顾 · ' + monthLabel(period));
+      rows.push('');
+      rows.push('已完成 ' + (st.g||0) + '　进行中 ' + (st.b||0) +
+                '　受阻 ' + (st.a||0) + '　待启动 ' + (st.n||0));
+      rows.push('');
+      rows.push('【本月关键节点】');
+      if (!res.milestones.length) rows.push('（无）');
+      res.milestones.forEach(m => {
+        rows.push('· ' + m.title + (m.due_date ? '　到期 ' + m.due_date : '') +
+                  (m.note ? '　' + m.note : ''));
+      });
+      rows.push('');
+      rows.push('【本月变化】');
+      if (!d.added.length && !d.removed.length && !d.changed.length) rows.push('（无）');
+      d.added.forEach(x => rows.push('新增　' + (x.name || x.id)));
+      d.removed.forEach(x => rows.push('移除　' + (x.name || x.id)));
+      d.changed.forEach(x => rows.push('变更　' + (x.name || x.id) + '　' +
+        (x.fieldLabel || x.field) + '：' + x.from + ' → ' + x.to));
+      rows.push('');
+      rows.push('生成时间 ' + new Date().toLocaleString('zh-CN'));
+      w.document.write('<pre style="font-family:-apple-system,PingFang SC,sans-serif;' +
+        'padding:32px;white-space:pre-wrap;line-height:1.7;font-size:13px;color:#16181d">' +
+        esc(rows.join(String.fromCharCode(10))) + '</pre>');
       w.document.close();
     });
   } catch (e){

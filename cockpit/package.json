@@ -6,10 +6,10 @@
   "private": true,
   "license": "GPL-3.0",
   "scripts": {
-    "dev": "node server/node-dev.js",
     "start": "node server/node-server.js",
+    "schema": "node scripts/export-schema.mjs",
     "seed": "node scripts/import-legacy.mjs",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy --config deploy/wrangler.toml"
   },
   "engines": { "node": ">=22.5.0" }
 }
