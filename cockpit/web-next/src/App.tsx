@@ -292,6 +292,12 @@ function App() {
     return items;
   }, [doc, regions, editing, actions]);
 
+  /* 访客看不到 L2「我的清单」——若停在 L2 则回到 L0。
+     必须放在所有 early return 之前，否则 Hook 顺序会随登录状态变化而错乱。 */
+  React.useEffect(() => {
+    if (role === 'viewer' && view === 'L2') actions.setView('L0');
+  }, [role, view, actions]);
+
   if (!app.booted) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -303,11 +309,6 @@ function App() {
 
   const currentRegion = regions.find((r) => r.id === regionId);
   const isOverview = regionId === '';
-
-  /* 访客看不到 L2「我的清单」——若停在 L2 则回到 L0 */
-  React.useEffect(() => {
-    if (role === 'viewer' && view === 'L2') actions.setView('L0');
-  }, [role, view, actions]);
   const viewMeta = VIEWS.find((v) => v.key === view)!;
 
   return (
