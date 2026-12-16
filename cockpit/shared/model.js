@@ -424,6 +424,58 @@ function sameShape(a, b){
   return true;
 }
 
+/* ---------- 领导简报派生（服务端与前端共用） ---------- */
+/*
+ * L0 简报里的「风险点」与「我在做什么」不落库，
+ * 由 L2 的风险台账与动作清单实时算出。
+ * 判定依据是字段结构（有 level = 风险，有 status/due = 动作），
+ * 不看板块标题，所以改标题也不会算错。
+ */
+export function deriveBrief(doc){
+  const risks = [], actions = [];
+  const l2 = (doc && doc.tiers || []).find(t => t.level === 'L2');
+  (l2 && l2.blocks || []).forEach(b => {
+    if (b.type !== 'table') return;
+    (b.rows || []).forEach(r => {
+      const cells = r.cells || {};
+      const vals = Object.keys(cells).map(k => (cells[k] || '').trim());
+      const first = vals.find(v => v) || '';
+      if (r.level){
+        risks.push({
+          id: r.id, name: first, level: r.level,
+          owner: vals[vals.length - 1] || '', plan: vals[2] || ''
+        });
+      } else if (r.status || r.due){
+        actions.push({
+          id: r.id, name: first, status: r.status || '', due: r.due || '',
+          std: vals[vals.length - 1] || ''
+        });
+      }
+    });
+  });
+  const rOrder = { r: 0, y: 1, b: 2, g: 3 };
+  const aOrder = { a: 0, b: 1, n: 2, r: 3, y: 4, g: 5 };
+  risks.sort((a, b) => (rOrder[a.level] ?? 9) - (rOrder[b.level] ?? 9));
+  actions.sort((a, b) => (aOrder[a.status] ?? 9) - (aOrder[b.status] ?? 9));
+  return { risks, actions };
+}
+
+/*
+ * 只读访客（查看密码）的可见范围：
+ *   L0 领导简报 + L1 同事协同 —— 给外人看的
+ *   L2「我的清单」—— 私人的，不给外人看
+ * 同时把 L2 派生的简报内容固化为 __brief 一并返回，
+ * 这样访客看到的 L0 依然完整（风险点 / 我在做什么），
+ * 只是看不到我的原始台账与动作清单。
+ */
+export function scopeForViewer(doc){
+  const copy = deepClone(doc);
+  const brief = deriveBrief(copy);
+  copy.tiers = (copy.tiers || []).filter(t => t.level !== 'L2');
+  copy.__brief = brief;
+  return copy;
+}
+
 /* ---------- 导出辅助（服务端渲染与前端共用） ---------- */
 export function esc(s){
   return String(s == null ? '' : s).replace(/[&<>"']/g, c =>

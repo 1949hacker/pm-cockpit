@@ -303,6 +303,11 @@ function App() {
 
   const currentRegion = regions.find((r) => r.id === regionId);
   const isOverview = regionId === '';
+
+  /* 访客看不到 L2「我的清单」——若停在 L2 则回到 L0 */
+  React.useEffect(() => {
+    if (role === 'viewer' && view === 'L2') actions.setView('L0');
+  }, [role, view, actions]);
   const viewMeta = VIEWS.find((v) => v.key === view)!;
 
   return (
@@ -319,7 +324,7 @@ function App() {
               </span>
             </div>
             <div className="flex gap-0.5 rounded-lg bg-[var(--color-line-soft)] p-0.5">
-              {VIEWS.map((v) => (
+              {VIEWS.filter((v) => !(role === 'viewer' && v.key === 'L2')).map((v) => (
                 <button
                   key={v.key}
                   type="button"

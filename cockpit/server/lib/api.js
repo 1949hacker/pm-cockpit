@@ -9,7 +9,8 @@ import {
 } from './auth.js';
 import {
   emptyDoc, emptyBlock, emptyItem, uid, nowISO, deepClone,
-  diffDocs, docForRegion, periodOf, monthlyStats, mergeDocs, resolveKpis
+  diffDocs, docForRegion, periodOf, monthlyStats, mergeDocs, resolveKpis,
+  scopeForViewer, deriveBrief
 } from '../../shared/model.js';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -176,19 +177,22 @@ export class Api {
           if (row.rev > maxRev) maxRev = row.rev;
         }
         if (!docs.length) return err('还没有任何属地内容', 404);
+        const merged = mergeDocs(docs, labels);
         return json({
           region: '', rev: maxRev, updatedAt: latest,
           readOnly: true,
-          doc: mergeDocs(docs, labels)
+          doc: isAdmin ? merged : scopeForViewer(merged)
         });
       }
       const doc = await this.repo.getDoc(ws.id, region);
       if (!doc) return err('文档不存在', 404);
+      const parsed = JSON.parse(doc.content);
+      /* 访客（查看密码）只看 L0 简报 + L1 同事协同；L2「我的清单」是私人的，不外露 */
       return json({
         region,
         rev: doc.rev,
         updatedAt: doc.updated_at,
-        doc: JSON.parse(doc.content)
+        doc: isAdmin ? parsed : scopeForViewer(parsed)
       });
     }
     if (p === '/api/doc' && method === 'PUT'){
@@ -256,7 +260,7 @@ export class Api {
     if (p === '/api/review' && method === 'GET'){
       const region = url.searchParams.get('region') || '';
       const period = url.searchParams.get('period') || periodOf();
-      return this.review(ws, region, period);
+      return this.review(ws, region, period, isAdmin);
     }
 
     if (p === '/api/diff' && method === 'GET'){
@@ -471,7 +475,7 @@ export class Api {
     return json({ ok: true, rev: nextRev, updatedAt: ts });
   }
 
-  async review(ws, regionId, period){
+  async review(ws, regionId, period, isAdmin = true){
     let doc;
     if (regionId){
       const docRow = await this.repo.getDoc(ws.id, regionId);
@@ -510,11 +514,18 @@ export class Api {
       }
     }
     const stats = monthlyStats(doc, period);
+    /* 访客的回顾只看 L0/L1 —— L2「我的清单」的条目变更不外露 */
+    const scopedDiff = isAdmin
+      ? diff
+      : (() => {
+          const { L2: _omit, ...rest } = diff;
+          return rest;
+        })();
     return json({
       region: regionId, period,
       stats,
       milestones: inPeriod,
-      diff,
+      diff: scopedDiff,
       kpis: resolveKpis(doc)
     });
   }
