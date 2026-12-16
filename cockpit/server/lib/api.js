@@ -10,7 +10,7 @@ import {
 import {
   emptyDoc, emptyBlock, emptyItem, uid, nowISO, deepClone,
   diffDocs, docForRegion, periodOf, monthlyStats, mergeDocs, resolveKpis,
-  scopeForViewer, deriveBrief
+  scopeForRole, deriveBrief, withBrief
 } from '../../shared/model.js';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -49,6 +49,13 @@ export class Api {
       /* 默认查看密码：123456（登录后可改） */
       const initView = this.env.INIT_VIEW_PASSWORD || '123456';
       await repo.setSetting('default', 'view_password', hashPassword(initView));
+    }
+    /* 领导只读口令：可选，独立于首次建用户 ——
+       已有部署也要能加上，所以每次启动按环境变量幂等写入。
+       未配置时不写入，登录「领导查看」会回落到 view_password。 */
+    const initLead = this.env.INIT_LEAD_VIEW_PASSWORD || '';
+    if (initLead){
+      await repo.setSetting('default', 'lead_view_password', hashPassword(initLead));
     }
     /* 默认属地：马来西亚、泰国（可删可增） */
     let regions = await repo.listRegions(ws.id);
@@ -99,9 +106,13 @@ export class Api {
     if (!tok) return null;
     const sess = await this.repo.getSession(tokenHash(tok));
     if (!sess) return null;
-    /* viewer 会话不绑定具体用户，用一个虚拟用户对象 */
-    if (sess.role === 'viewer'){
-      return { id:'viewer', username:'访客', role:'viewer' };
+    /* 只读会话不绑定具体用户，用虚拟用户对象 */
+    if (sess.role === 'viewer' || sess.role === 'lead'){
+      return {
+        id: sess.role,
+        username: sess.role === 'lead' ? '领导' : '访客',
+        role: sess.role
+      };
     }
     const user = await this.repo.getUser(sess.user_id);
     if (user) user.role = sess.role || 'admin';
@@ -181,18 +192,20 @@ export class Api {
         return json({
           region: '', rev: maxRev, updatedAt: latest,
           readOnly: true,
-          doc: isAdmin ? merged : scopeForViewer(merged)
+          doc: isAdmin ? withBrief(merged) : scopeForRole(merged, role)
         });
       }
       const doc = await this.repo.getDoc(ws.id, region);
       if (!doc) return err('文档不存在', 404);
       const parsed = JSON.parse(doc.content);
-      /* 访客（查看密码）只看 L0 简报 + L1 同事协同；L2「我的清单」是私人的，不外露 */
+      /* 按身份裁剪可见层级：admin 全看；lead 看 L0+L1；viewer 只看 L1。
+         三种身份都附带同一份 __brief（服务端统一算出），
+         保证「领导看到的简报」与「我看到的简报」内容完全一致。 */
       return json({
         region,
         rev: doc.rev,
         updatedAt: doc.updated_at,
-        doc: isAdmin ? parsed : scopeForViewer(parsed)
+        doc: isAdmin ? withBrief(parsed) : scopeForRole(parsed, role)
       });
     }
     if (p === '/api/doc' && method === 'PUT'){
@@ -260,7 +273,7 @@ export class Api {
     if (p === '/api/review' && method === 'GET'){
       const region = url.searchParams.get('region') || '';
       const period = url.searchParams.get('period') || periodOf();
-      return this.review(ws, region, period, isAdmin);
+      return this.review(ws, region, period, role);
     }
 
     if (p === '/api/diff' && method === 'GET'){
@@ -350,19 +363,33 @@ export class Api {
     let body;
     try { body = await req.json(); } catch (_) { return err('请求格式错误', 400); }
     const pw = String(body.password || '');
-    const mode = body.mode === 'viewer' ? 'viewer' : 'admin';
+    const mode = body.mode === 'lead' ? 'lead'
+      : body.mode === 'viewer' ? 'viewer' : 'admin';
 
-    if (mode === 'viewer'){
-      /* 查看密码：与设置项比对，只读进入 */
-      const stored = await this.repo.getSetting('default', 'view_password');
-      if (!stored || !verifyPassword(pw, stored)){
+    if (mode === 'lead' || mode === 'viewer'){
+      /* 只读口令：领导口令与同事口令各自独立。
+         领导口令「从未配置过」时才回落到同事口令（向后兼容）；
+         一旦单独配置过，就必须精确匹配，不能拿同事口令混进去。 */
+      const key = mode === 'lead' ? 'lead_view_password' : 'view_password';
+      const stored = await this.repo.getSetting('default', key);
+      let ok = !!(stored && verifyPassword(pw, stored));
+      if (!ok && mode === 'lead' && !stored){
+        /* 领导口令未单独配置 → 回落到 view_password，两种通道密码相同 */
+        const fallback = await this.repo.getSetting('default', 'view_password');
+        ok = !!(fallback && verifyPassword(pw, fallback));
+      }
+      if (!ok){
         noteFail(ip);
-        return err('查看密码错误', 401);
+        return err(mode === 'lead' ? '领导查看密码错误' : '查看密码错误', 401);
       }
       clearFail(ip);
       const raw = newToken();
-      await this.repo.createSession(tokenHash(raw), 'viewer', sessionExpiry(), 'viewer');
-      return json({ ok: true, username: '访客', role: 'viewer' }, 200, {
+      await this.repo.createSession(tokenHash(raw), mode, sessionExpiry(), mode);
+      return json({
+        ok: true,
+        username: mode === 'lead' ? '领导' : '访客',
+        role: mode
+      }, 200, {
         'set-cookie': cookieHeader('cockpit_session', raw, {
           maxAge: 30 * 86400000, secure: this.isHttps(req)
         })
@@ -475,7 +502,7 @@ export class Api {
     return json({ ok: true, rev: nextRev, updatedAt: ts });
   }
 
-  async review(ws, regionId, period, isAdmin = true){
+  async review(ws, regionId, period, role = 'admin'){
     let doc;
     if (regionId){
       const docRow = await this.repo.getDoc(ws.id, regionId);
@@ -500,32 +527,30 @@ export class Api {
     const periodEnd = period + '-32';
     const periodStart = period + '-00';
     const inRange = revs.filter(r => r.created_at >= periodStart && r.created_at <= periodEnd);
+    /* 只读身份先裁剪再比对：lead 看 L0+L1 的变化，viewer 只看 L1 */
+    const scopeDoc = (content) => {
+      const parsed = JSON.parse(content);
+      return role === 'admin' ? parsed : scopeForRole(parsed, role);
+    };
     let diff = { added: [], removed: [], changed: [] };
     if (inRange.length >= 2){
       const newest = await this.repo.getRevision(inRange[0].id);
       const oldest = await this.repo.getRevision(inRange[inRange.length - 1].id);
-      if (newest && oldest) diff = diffDocs(JSON.parse(oldest.content), JSON.parse(newest.content));
+      if (newest && oldest) diff = diffDocs(scopeDoc(oldest.content), scopeDoc(newest.content));
     } else if (inRange.length === 1){
       const only = await this.repo.getRevision(inRange[0].id);
       const prev = revs.find(r => r.created_at < inRange[0].created_at);
       if (only && prev){
         const p = await this.repo.getRevision(prev.id);
-        if (p) diff = diffDocs(JSON.parse(p.content), JSON.parse(only.content));
+        if (p) diff = diffDocs(scopeDoc(p.content), scopeDoc(only.content));
       }
     }
     const stats = monthlyStats(doc, period);
-    /* 访客的回顾只看 L0/L1 —— L2「我的清单」的条目变更不外露 */
-    const scopedDiff = isAdmin
-      ? diff
-      : (() => {
-          const { L2: _omit, ...rest } = diff;
-          return rest;
-        })();
     return json({
       region: regionId, period,
       stats,
       milestones: inPeriod,
-      diff: scopedDiff,
+      diff,
       kpis: resolveKpis(doc)
     });
   }

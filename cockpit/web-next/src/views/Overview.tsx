@@ -3,7 +3,7 @@ import { Badge, Card, CardBody, CardHeader, Empty } from '../lib/ui';
 import { BlockView } from '../components/Blocks';
 import { Calendar } from '../components/Calendar';
 import { useApp } from '../lib/store';
-import { deriveActions, deriveRisks, resolveKpiMap } from '../lib/derive';
+import { briefOf, resolveKpiMap } from '../lib/derive';
 import { LEVEL_STATUS, NODE_STATUS } from '../lib/fields';
 import type { Block, Region } from '../lib/types';
 
@@ -32,8 +32,10 @@ export function Overview({ region }: { region?: Region }) {
   };
 
   const kpiMap = React.useMemo(() => resolveKpiMap(doc), [doc]);
-  const risks = React.useMemo(() => deriveRisks(doc), [doc]);
-  const actionsList = React.useMemo(() => deriveActions(doc), [doc]);
+  /* 简报数据：只读身份用服务端派生的 __brief，管理账户本地派生 */
+  const brief = React.useMemo(() => briefOf(doc), [doc]);
+  const risks = brief.risks;
+  const actionsList = brief.actions;
 
   const statusBlock = l0?.blocks.find((b) => b.type === 'status');
   const kpiBlock = l0?.blocks.find((b) => b.type === 'kpi');

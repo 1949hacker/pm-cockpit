@@ -60,6 +60,21 @@ function firstText(cells: Record<string, string> | undefined): string {
   return '';
 }
 
+/**
+ * 简报数据的唯一入口。
+ * 只读身份（领导/同事）拿不到 L2，服务端会随文档带回 __brief；
+ * 管理账户则直接在本地按同一套算法派生。两者结果必须一致。
+ */
+export function briefOf(doc: Doc | null): { risks: RiskPoint[]; actions: ActionItem[] } {
+  if (doc && doc.__brief) {
+    return {
+      risks: (doc.__brief.risks || []) as RiskPoint[],
+      actions: (doc.__brief.actions || []) as ActionItem[]
+    };
+  }
+  return { risks: deriveRisks(doc), actions: deriveActions(doc) };
+}
+
 /** L2 里的风险台账条目（按 level 字段判定） */
 export function deriveRisks(doc: Doc | null): RiskPoint[] {
   const out: RiskPoint[] = [];

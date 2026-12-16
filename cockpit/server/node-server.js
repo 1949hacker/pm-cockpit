@@ -37,6 +37,7 @@ const env = {
   INIT_ADMIN_USER: process.env.INIT_ADMIN_USER || 'admin',
   INIT_ADMIN_PASSWORD: process.env.INIT_ADMIN_PASSWORD || 'admin',
   INIT_VIEW_PASSWORD: process.env.INIT_VIEW_PASSWORD || '123456',
+  INIT_LEAD_VIEW_PASSWORD: process.env.INIT_LEAD_VIEW_PASSWORD || '',
   GITHUB_TOKEN: process.env.GITHUB_TOKEN || '',
   GITHUB_REPO: process.env.GITHUB_REPO || '',
   GITHUB_BRANCH: process.env.GITHUB_BRANCH || 'main',

@@ -461,18 +461,39 @@ export function deriveBrief(doc){
 }
 
 /*
- * 只读访客（查看密码）的可见范围：
- *   L0 领导简报 + L1 同事协同 —— 给外人看的
- *   L2「我的清单」—— 私人的，不给外人看
+ * 按可见层级裁剪文档（只读身份用）。
+ *   admin  —— 三层全可见
+ *   lead   —— L0 领导简报 + L1 同事协同
+ *   viewer —— 仅 L1 同事协同
  * 同时把 L2 派生的简报内容固化为 __brief 一并返回，
- * 这样访客看到的 L0 依然完整（风险点 / 我在做什么），
+ * 这样 lead 看到的 L0 依然完整（风险点 / 我在做什么），
  * 只是看不到我的原始台账与动作清单。
  */
-export function scopeForViewer(doc){
+export const VISIBLE_TIERS = {
+  admin:  ['L0', 'L1', 'L2'],
+  lead:   ['L0', 'L1'],
+  viewer: ['L1']
+};
+
+export function scopeForRole(doc, role){
+  const allowed = VISIBLE_TIERS[role] || VISIBLE_TIERS.viewer;
   const copy = deepClone(doc);
+  /* 简报数据先算出来（依赖 L2），再裁层级 */
   const brief = deriveBrief(copy);
-  copy.tiers = (copy.tiers || []).filter(t => t.level !== 'L2');
+  copy.tiers = (copy.tiers || []).filter(t => allowed.indexOf(t.level) >= 0);
   copy.__brief = brief;
+  return copy;
+}
+
+/** 向后兼容：等价于以 viewer 身份裁剪 */
+export function scopeForViewer(doc){
+  return scopeForRole(doc, 'viewer');
+}
+
+/** 只补简报、不裁层级（管理账户用，保证与只读身份的简报内容一致） */
+export function withBrief(doc){
+  const copy = deepClone(doc);
+  copy.__brief = deriveBrief(copy);
   return copy;
 }
 

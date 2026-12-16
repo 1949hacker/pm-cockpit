@@ -82,6 +82,26 @@ export interface Doc {
   workspace: Workspace;
   tiers: Tier[];
   settings: { showGuide?: boolean };
+  /** 服务端派生的简报数据（风险点 / 我在做什么）。
+   *  只读身份拿不到 L2，靠这里拿到完整简报。 */
+  __brief?: BriefData;
+}
+
+export interface BriefData {
+  risks: Array<{
+    id: string;
+    name: string;
+    level: string;
+    owner: string;
+    plan: string;
+  }>;
+  actions: Array<{
+    id: string;
+    name: string;
+    status: string;
+    due: string;
+    std: string;
+  }>;
 }
 
 export interface Milestone {

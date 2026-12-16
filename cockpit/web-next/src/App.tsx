@@ -29,7 +29,7 @@ const VIEWS: { key: ViewKey; label: string; desc: string }[] = [
 
 function Login() {
   const { actions } = useApp();
-  const [mode, setMode] = React.useState<'admin' | 'viewer'>('admin');
+  const [mode, setMode] = React.useState<'admin' | 'lead' | 'viewer'>('admin');
   const [username, setUsername] = React.useState('admin');
   const [password, setPassword] = React.useState('');
   const [err, setErr] = React.useState('');
@@ -62,30 +62,25 @@ function Login() {
 
         <div className="panel p-5">
           <div className="mb-4 flex gap-1 rounded-lg bg-[var(--color-line-soft)] p-1">
-            <button
-              type="button"
-              onClick={() => setMode('admin')}
-              className={cn(
-                'flex-1 rounded-md py-1.5 text-[12.5px] font-medium transition-colors',
-                mode === 'admin'
-                  ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-[var(--shadow-xs)]'
-                  : 'text-[var(--color-ink-3)]'
-              )}
-            >
-              管理账户
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('viewer')}
-              className={cn(
-                'flex-1 rounded-md py-1.5 text-[12.5px] font-medium transition-colors',
-                mode === 'viewer'
-                  ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-[var(--shadow-xs)]'
-                  : 'text-[var(--color-ink-3)]'
-              )}
-            >
-              查看密码
-            </button>
+            {([
+              { k: 'admin', label: '管理账户' },
+              { k: 'lead', label: '领导查看' },
+              { k: 'viewer', label: '同事查看' }
+            ] as const).map((t) => (
+              <button
+                key={t.k}
+                type="button"
+                onClick={() => setMode(t.k)}
+                className={cn(
+                  'flex-1 rounded-md py-1.5 text-[12.5px] font-medium transition-colors',
+                  mode === t.k
+                    ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-[var(--shadow-xs)]'
+                    : 'text-[var(--color-ink-3)]'
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
 
           {mode === 'admin' ? (
@@ -97,12 +92,18 @@ function Login() {
               />
             </Field>
           ) : (
-            <Field hint="只读访问，无法修改任何内容">
+            <Field
+              hint={
+                mode === 'lead'
+                  ? '领导只读：看 L0 简报与 L1 同事协同，看不到你的私人清单'
+                  : '同事只读：只看 L1 同事协同，无法修改任何内容'
+              }
+            >
               <Input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="查看密码"
+                placeholder={mode === 'lead' ? '领导查看密码' : '同事查看密码'}
                 onKeyDown={(e) => e.key === 'Enter' && submit()}
               />
             </Field>
@@ -292,11 +293,23 @@ function App() {
     return items;
   }, [doc, regions, editing, actions]);
 
-  /* 访客看不到 L2「我的清单」——若停在 L2 则回到 L0。
+  /* 可见层级：admin 全看；lead 看 L0+L1；viewer 只看 L1 */
+  const visibleViews = React.useMemo(
+    () => VIEWS.filter((v) => {
+      if (role === 'admin') return true;
+      if (role === 'lead') return v.key !== 'L2';
+      return v.key === 'L1';
+    }).map((v) => v.key),
+    [role]
+  );
+
+  /* 角色变化后若停在不可见视图，回退到第一个可见视图。
      必须放在所有 early return 之前，否则 Hook 顺序会随登录状态变化而错乱。 */
   React.useEffect(() => {
-    if (role === 'viewer' && view === 'L2') actions.setView('L0');
-  }, [role, view, actions]);
+    if (visibleViews.length && visibleViews.indexOf(view) < 0) {
+      actions.setView(visibleViews[0]);
+    }
+  }, [role, view, visibleViews, actions]);
 
   if (!app.booted) {
     return (
@@ -325,7 +338,7 @@ function App() {
               </span>
             </div>
             <div className="flex gap-0.5 rounded-lg bg-[var(--color-line-soft)] p-0.5">
-              {VIEWS.filter((v) => !(role === 'viewer' && v.key === 'L2')).map((v) => (
+              {VIEWS.filter((v) => visibleViews.indexOf(v.key) >= 0).map((v) => (
                 <button
                   key={v.key}
                   type="button"

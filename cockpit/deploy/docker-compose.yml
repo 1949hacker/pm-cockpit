@@ -19,8 +19,11 @@ services:
       # 管理账户（首次启动创建；创建后请在页面内修改密码）
       INIT_ADMIN_USER: "${INIT_ADMIN_USER:-admin}"
       INIT_ADMIN_PASSWORD: "${INIT_ADMIN_PASSWORD:-change-me-please}"
-      # 查看密码（只读访问）
+      # 同事查看密码（只读，仅可见 L1 同事协同）
       INIT_VIEW_PASSWORD: "${INIT_VIEW_PASSWORD:-change-me-too}"
+      # 领导查看密码（只读，可见 L0 领导简报 + L1 同事协同）
+      # 留空则回落到 INIT_VIEW_PASSWORD
+      INIT_LEAD_VIEW_PASSWORD: "${INIT_LEAD_VIEW_PASSWORD:-}"
       # 数据目录（已挂载为卷，备份直接拷这个目录）
       DATA_DIR: "/data"
       # 每天自动备份到 GitHub 私有仓（可选，留空则不备份）

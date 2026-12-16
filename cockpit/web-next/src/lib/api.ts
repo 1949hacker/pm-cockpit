@@ -31,7 +31,7 @@ export interface Bootstrap {
 export const api = {
   bootstrap: () => request<Bootstrap>('/api/bootstrap'),
 
-  login: (mode: 'admin' | 'viewer', username: string, password: string) =>
+  login: (mode: 'admin' | 'lead' | 'viewer', username: string, password: string) =>
     request<{ ok: boolean; username: string; role: string }>('/api/login', {
       method: 'POST',
       body: JSON.stringify({ mode, username, password })
