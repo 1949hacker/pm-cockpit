@@ -27,7 +27,7 @@ const VIEWS: { key: ViewKey; label: string; desc: string }[] = [
   { key: 'L2', label: '我的', desc: '我的动作 · 完成标准 · 风险台账' }
 ];
 
-function Login() {
+function Login({ sharePw = '' }: { sharePw?: string }) {
   const { actions } = useApp();
   const [mode, setMode] = React.useState<'admin' | 'viewer'>('admin');
   const [username, setUsername] = React.useState('admin');
@@ -50,17 +50,12 @@ function Login() {
 
   /* 分享链接带 pw → 直接以访客身份进入（类百度网盘提取码） */
   React.useEffect(() => {
-    const q = new URLSearchParams(location.search);
-    const pw = q.get('pw');
-    if (!pw) return;
+    if (!sharePw) return;
     setMode('viewer');
-    setPassword(pw);
-    /* 清掉地址栏里的密码，避免被复制走或截图泄露 */
-    const clean = location.pathname + location.hash;
-    history.replaceState(null, '', clean);
+    setPassword(sharePw);
     (async () => {
       try {
-        await api.login('viewer', '', pw);
+        await api.login('viewer', '', sharePw);
         location.reload();
       } catch (e: any) {
         setErr(e.message || '链接无效或密码已变更');
@@ -157,9 +152,15 @@ function Login() {
 function App() {
   const app = useApp();
 
-  /* 地址栏里若带 pw（分享链接），一律清掉 ——
-     密码不该留在地址栏、浏览器历史与 Referer 里。
-     登录页的自动登录会先把密码取走，这里兜底「已登录」的情况。 */
+  /* 分享链接的密码：首次渲染时就抓住 ——
+     应用挂载后会立刻把地址栏里的 pw 清掉，
+     等登录页挂载时 URL 里已经没有密码了。 */
+  const [sharePw] = React.useState(() =>
+    new URLSearchParams(location.search).get('pw') || ''
+  );
+
+  /* 地址栏里的 pw 一律清掉 ——
+     密码不该留在地址栏、浏览器历史与 Referer 里。 */
   React.useEffect(() => {
     const q = new URLSearchParams(location.search);
     if (!q.has('pw')) return;
@@ -333,7 +334,7 @@ function App() {
       </div>
     );
   }
-  if (!app.authed) return <Login />;
+  if (!app.authed) return <Login sharePw={sharePw} />;
 
   const currentRegion = regions.find((r) => r.id === regionId);
   const isOverview = regionId === '';
