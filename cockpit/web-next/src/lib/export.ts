@@ -63,6 +63,10 @@ function cloneForExport(): HTMLElement {
   clone.style.width = '1500px';
   clone.style.opacity = '1';
   clone.style.pointerEvents = 'auto';
+  /* 导出副本要去掉 inert / aria-hidden —— 导出的文件要能选中、打印、交互 */
+  clone.removeAttribute('inert');
+  clone.removeAttribute('aria-hidden');
+  clone.querySelectorAll('[inert]').forEach((el) => el.removeAttribute('inert'));
   clone.querySelectorAll('[data-export-ignore]').forEach((el) => el.remove());
   /* 编辑态下状态列是 <select>，直接删会连内容一起丢。
      先把选中项的文字写成静态文本，再删控件。 */

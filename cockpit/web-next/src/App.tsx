@@ -548,8 +548,9 @@ function App() {
         )}
       </main>
 
-      {/* 导出用的整页容器：三层内容都在，导出得到的是一张完整长图 */}
-      <div className="export-capture" aria-hidden>
+      {/* 导出用的整页容器：三层内容都在，导出得到的是一张完整长图。
+          inert 让这��副本不可聚焦 —— 否则 Tab 会走进看不见的重复内容里。 */}
+      <div className="export-capture" aria-hidden inert>
         <div className="mx-auto max-w-[1500px] px-6 py-5">
           <div className="mb-4 flex items-baseline gap-3">
             <h1 className="text-[17px] font-semibold tracking-tight text-[var(--color-ink)]">
