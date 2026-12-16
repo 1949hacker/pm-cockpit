@@ -52,15 +52,15 @@ export function emptyDoc(){
       title: '项目交付工作看板',
       owner: '',
       guide: [
-        { level:'L0', text:'30秒速览' },
-        { level:'L1', text:'直属领导与协同方 —— 决策项 + 各协同方对照' },
-        { level:'L2', text:'执行清单 —— 本人动作、完成标准与风险台账' }
+        { level:'L0', text:'领导简报 —— 直属领导看：当前状态、风险点、我要他给我什么、我在做什么' },
+        { level:'L1', text:'同事协同 —— 各协同方要做什么、卡在哪、什么时候要' },
+        { level:'L2', text:'我的清单 —— 我的动作、完成标准与风险台账' }
       ]
     },
     tiers: [
-      { id:'tier_l0', level:'L0', title:'30 秒速览', desc:'结论与本页核心事项', blocks:[] },
-      { id:'tier_l1', level:'L1', title:'需上级领导决策或跨部门协同事项', desc:'', blocks:[] },
-      { id:'tier_l2', level:'L2', title:'执行清单', desc:'清单详情 · 含完成标准与风险台账', blocks:[] }
+      { id:'tier_l0', level:'L0', title:'领导简报', desc:'给直属领导的一页纸 · 状态 · 风险 · 要什么 · 在做什么', blocks:[] },
+      { id:'tier_l1', level:'L1', title:'同事协同', desc:'各协同方要做什么 · 卡点 · 时点', blocks:[] },
+      { id:'tier_l2', level:'L2', title:'我的清单', desc:'我的动作 · 完成标准 · 风险台账', blocks:[] }
     ],
     settings: { showGuide: true }
   };

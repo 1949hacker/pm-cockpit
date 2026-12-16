@@ -130,6 +130,22 @@ export function Calendar({ region, compact }: { region: Region; compact?: boolea
         ))}
         {cells}
       </div>
+
+      {/* 图例：颜色含义必须写明，否则看的人只能猜 */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--color-line-soft)] pt-2 text-[10.5px] text-[var(--color-ink-4)]">
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-[3px] border border-[#cdebd9] bg-[var(--color-g-soft)]" />
+          绿色 = 工作日
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-[3px] border border-[#d5e2fb] bg-[var(--color-b-soft)]" />
+          蓝色 = 休息日
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-[3px] border border-[#f2e0b8] bg-[var(--color-y-soft)]" />
+          橙色 = 节假日
+        </span>
+      </div>
     </div>
   );
 }

@@ -22,9 +22,9 @@ import './styles.css';
    主应用外壳
    ============================================================ */
 const VIEWS: { key: ViewKey; label: string; desc: string }[] = [
-  { key: 'L0', label: '速览', desc: '30 秒看完结论与待决' },
-  { key: 'L1', label: '决策', desc: '拍板事项与协同方' },
-  { key: 'L2', label: '执行', desc: '动作清单与风险台账' }
+  { key: 'L0', label: '简报', desc: '给直属领导：状态 · 风险 · 要什么 · 在做什么' },
+  { key: 'L1', label: '协同', desc: '给同事：各人要做什么 · 卡点 · 时点' },
+  { key: 'L2', label: '我的', desc: '我的动作 · 完成标准 · 风险台账' }
 ];
 
 function Login() {
