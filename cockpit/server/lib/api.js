@@ -49,8 +49,10 @@ export class Api {
       /* 默认访问密码：123456（登录后可改，也可改成空 = 不设密码）。
          用 ?? 而非 ||：显式留空要能表达「不设密码」。 */
       const initView = this.env.INIT_VIEW_PASSWORD ?? '123456';
-      await repo.setSetting('default', 'view_password', initView ? hashPassword(initView) : '');
+      await repo.setSetting(ws.id, 'view_password', initView ? hashPassword(initView) : '');
     }
+    /* 迁移历史遗留：访问密码曾存在字面量 'default' 键下 */
+    await this.migrateViewPassword(ws.id);
     /* 默认属地：马来西亚、泰国（可删可增） */
     let regions = await repo.listRegions(ws.id);
     if (!regions.length){
@@ -79,6 +81,31 @@ export class Api {
       await repo.setSetting(ws.id, flag, '1');
     }
   }
+  /** 默认工作区 id —— 设置类数据的存储键统一用它 */
+  async defaultWsId(){
+    const ws = await this.repo.getWorkspaceBySlug('default');
+    return ws ? ws.id : 'default';
+  }
+
+  /**
+   * 一次性迁移：历史版本把访问密码存在字面量 'default' 这个 workspace 键下，
+   * 而其他设置用的是真实工作区 id。两种键并存会导致：
+   *   · 通用设置接口（用真实 id 读）读不到访问密码
+   *   · 将来支持多工作区时，各工作区共用同一个 'default' 键会互相覆盖
+   * 迁移规则：新键没有值才搬旧值；旧键一律清掉。
+   * 幂等 —— 迁移后旧键不存在，重复启动不会覆盖管理员后来改过的密码。
+   */
+  async migrateViewPassword(wsId){
+    if (wsId === 'default') return;
+    const legacy = await this.repo.getSetting('default', 'view_password');
+    if (legacy === null) return;           /* 旧键没有值，无需迁移 */
+    const current = await this.repo.getSetting(wsId, 'view_password');
+    if (current === null){
+      await this.repo.setSetting(wsId, 'view_password', legacy);
+    }
+    await this.repo.delSetting('default', 'view_password');
+  }
+
   async seedDoc(region){
     let seed = this.env.SEED_DOC;
     if (!seed && this.env.GET_SEED){
@@ -304,7 +331,7 @@ export class Api {
          密码在服务端加密存储，明文只在签发链接这一刻出现。 */
       let body;
       try { body = await req.json(); } catch (_) { return err('请求格式错误', 400); }
-      const stored = await this.repo.getSetting('default', 'view_password');
+      const stored = await this.repo.getSetting(ws.id, 'view_password');
       if (!stored) return err('当前未设置访问密码，无需密码即可分享', 400);
       /* 管理账户不持有明文密码，无法还原 ——
          改为让前端提交它自己设置的密码，服务端校验后签发。 */
@@ -382,7 +409,7 @@ export class Api {
     if (mode === 'viewer'){
       /* 访问密码：与设置项比对，只读进入。
          若管理员把访问密码设为空（未设置），则无需密码即可只读查看。 */
-      const stored = await this.repo.getSetting('default', 'view_password');
+      const stored = await this.repo.getSetting(await this.defaultWsId(), 'view_password');
       if (stored){
         if (!verifyPassword(pw, stored)){
           noteFail(ip);
@@ -429,7 +456,7 @@ export class Api {
   /* ---------- 账户设置：改管理密码 / 改查看密码 ---------- */
   async accountSettings(req, ws, user, role){
     if (role !== 'admin') return err('只有管理账户可以修改', 403);
-    const viewPass = await this.repo.getSetting('default', 'view_password');
+    const viewPass = await this.repo.getSetting(ws.id, 'view_password');
     return json({
       username: user.username,
       hasViewPassword: !!viewPass
@@ -455,7 +482,7 @@ export class Api {
     /* 调用方已通过管理账户认证（服务端已强制），
        因此不再要求输入「当前访问密码」——
        改了就是直接生效，旧密码立即失效。 */
-    await this.repo.setSetting('default', 'view_password', next ? hashPassword(next) : '');
+    await this.repo.setSetting(await this.defaultWsId(), 'view_password', next ? hashPassword(next) : '');
     return json({ ok: true, passwordRequired: !!next });
   }
   async changeUsername(req, user){

@@ -344,6 +344,9 @@ export class Repo {
     if (cur) await this.s.run('UPDATE settings SET value=? WHERE ws_id=? AND key=?', [value, wsId, key]);
     else await this.s.run('INSERT INTO settings (ws_id, key, value) VALUES (?,?,?)', [wsId, key, value]);
   }
+  async delSetting(wsId, key){
+    await this.s.run('DELETE FROM settings WHERE ws_id=? AND key=?', [wsId, key]);
+  }
 }
 
 export function safeJson(s, fallback){
