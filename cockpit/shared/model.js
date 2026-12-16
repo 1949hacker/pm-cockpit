@@ -461,35 +461,12 @@ export function deriveBrief(doc){
 }
 
 /*
- * 按可见层级裁剪文档。
+ * 补上简报派生数据（不裁层级）。
  * 管理账户与访客看到的内容完全一样（都是三层），
  * 区别只在能不能改 —— 只读由服务端强制，前端只做展示层的配合。
- * 同时把 L2 派生的简报内容固化为 __brief 一并返回，
+ * __brief 里的「风险点 / 我在做什么」由 L2 实时算出，
  * 保证任何身份看到的简报内容都一致。
  */
-/* 可见层级：管理账户与访客看到的内容完全一样，
-   区别只在能不能改 —— 只读限制由服务端强制。 */
-export const VISIBLE_TIERS = {
-  admin:  ['L0', 'L1', 'L2'],
-  viewer: ['L0', 'L1', 'L2']
-};
-
-export function scopeForRole(doc, role){
-  const allowed = VISIBLE_TIERS[role] || VISIBLE_TIERS.viewer;
-  const copy = deepClone(doc);
-  /* 简报数据先算出来（依赖 L2），再裁层级 */
-  const brief = deriveBrief(copy);
-  copy.tiers = (copy.tiers || []).filter(t => allowed.indexOf(t.level) >= 0);
-  copy.__brief = brief;
-  return copy;
-}
-
-/** 向后兼容：等价于以 viewer 身份裁剪 */
-export function scopeForViewer(doc){
-  return scopeForRole(doc, 'viewer');
-}
-
-/** 只补简报、不裁层级（管理账户用，保证与只读身份的简报内容一致） */
 export function withBrief(doc){
   const copy = deepClone(doc);
   copy.__brief = deriveBrief(copy);

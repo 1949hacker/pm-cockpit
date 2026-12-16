@@ -53,13 +53,16 @@ function collectCss(): string {
  * 优先用 .export-capture（整页：L0+L1+L2 全在一张长图里），
  * 没有则退回当前视图。
  */
-function cloneForExport(): HTMLElement {
+function cloneForExport(opts?: { watermark?: boolean }): HTMLElement {
   const source =
     document.querySelector('.export-capture') || document.getElementById('root');
   const clone = (source || document.body).cloneNode(true) as HTMLElement;
-  /* 离屏容器的定位样式在克隆里要还原，否则 foreignObject 量不到真实尺寸 */
-  clone.style.position = 'static';
+  /* 离屏容器的定位样式在克隆里要还原，否则 foreignObject 量不到真实尺寸。
+     用 relative 而不是 static：水印层是 absolute inset-0，
+     需要一个定位祖先才能铺满整页内容高度。 */
+  clone.style.position = 'relative';
   clone.style.left = 'auto';
+  clone.style.top = 'auto';
   clone.style.width = '1500px';
   clone.style.opacity = '1';
   clone.style.pointerEvents = 'auto';
@@ -67,6 +70,10 @@ function cloneForExport(): HTMLElement {
   clone.removeAttribute('inert');
   clone.removeAttribute('aria-hidden');
   clone.querySelectorAll('[inert]').forEach((el) => el.removeAttribute('inert'));
+  /* 不保留水印时，去掉水印层 */
+  if (opts && opts.watermark === false){
+    clone.querySelectorAll('[data-export-watermark]').forEach((el) => el.remove());
+  }
   clone.querySelectorAll('[data-export-ignore]').forEach((el) => el.remove());
   /* 编辑态下状态列是 <select>，直接删会连内容一起丢。
      先把选中项的文字写成静态文本，再删控件。 */
@@ -88,8 +95,8 @@ function cloneForExport(): HTMLElement {
 }
 
 /** 导出为独立 HTML 文件（样式内联） */
-export function exportHtml(title: string) {
-  const clone = cloneForExport();
+export function exportHtml(title: string, opts?: { watermark?: boolean }) {
+  const clone = cloneForExport(opts);
   const css = collectCss();
   const html = `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8">
@@ -138,8 +145,8 @@ function buildSvg(clone: HTMLElement): { svg: string; W: number; H: number } {
 }
 
 /** 导出为 SVG 矢量图（放大不糊） */
-export function exportSvg(title: string) {
-  const clone = cloneForExport();
+export function exportSvg(title: string, opts?: { watermark?: boolean }) {
+  const clone = cloneForExport(opts);
   const { svg } = buildSvg(clone);
   download(
     new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
@@ -148,8 +155,8 @@ export function exportSvg(title: string) {
 }
 
 /** 导出超清 PNG 长图（2 倍清晰度） */
-export async function exportPng(title: string): Promise<void> {
-  const clone = cloneForExport();
+export async function exportPng(title: string, opts?: { watermark?: boolean }): Promise<void> {
+  const clone = cloneForExport(opts);
   const { svg, W, H } = buildSvg(clone);
   const scale = Math.min(2, 12000 / Math.max(W, H));
   const cw = Math.round(W * scale);

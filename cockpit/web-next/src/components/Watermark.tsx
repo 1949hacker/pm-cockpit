@@ -9,15 +9,20 @@ import * as React from 'react';
 export function WatermarkLayer({
   watermark,
   wmSession,
-  role
+  role,
+  variant = 'page'
 }: {
   watermark: any;
   wmSession: any;
   role: string;
+  /** page = 铺满视口（页面用）；export = 铺满内容高度（导出用） */
+  variant?: 'page' | 'export';
 }) {
   const w = watermark || {};
   if (!w.enabled) return null;
-  if (w.hideForSelf && role === 'admin') return null;
+  /* 「对自己隐藏」只影响页面上的自己看；
+     导出是给别人看的，仍要带水印，否则等于白做。 */
+  if (variant === 'page' && w.hideForSelf && role === 'admin') return null;
 
   const lines: string[] = [];
   if (w.text) lines.push(w.text);
@@ -50,7 +55,12 @@ export function WatermarkLayer({
   return (
     <div
       aria-hidden
-      className="pointer-events-none fixed inset-0 z-[9998]"
+      data-export-watermark={variant === 'export' ? '1' : undefined}
+      className={
+        variant === 'export'
+          ? 'pointer-events-none absolute inset-0 z-[9998]'
+          : 'pointer-events-none fixed inset-0 z-[9998]'
+      }
       style={{ opacity }}
       dangerouslySetInnerHTML={{
         __html:

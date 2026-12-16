@@ -569,6 +569,13 @@ function App() {
             <Execution />
           </div>
         </div>
+        {/* 导出专用水印：铺满整页内容高度，导出时可选保留 */}
+        <WatermarkLayer
+          watermark={watermark}
+          wmSession={wmSession}
+          role={role}
+          variant="export"
+        />
       </div>
 
       <WatermarkLayer watermark={watermark} wmSession={wmSession} role={role} />

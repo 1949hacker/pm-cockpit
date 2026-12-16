@@ -10,7 +10,7 @@ import {
 import {
   emptyDoc, emptyBlock, emptyItem, uid, nowISO, deepClone,
   diffDocs, docForRegion, periodOf, monthlyStats, mergeDocs, resolveKpis,
-  scopeForRole, deriveBrief, withBrief
+  deriveBrief, withBrief
 } from '../../shared/model.js';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
@@ -181,21 +181,19 @@ export class Api {
         return json({
           region: '', rev: maxRev, updatedAt: latest,
           readOnly: true,
-          doc: isAdmin ? withBrief(merged) : scopeForRole(merged, role)
+          doc: withBrief(merged)
         });
       }
       const doc = await this.repo.getDoc(ws.id, region);
       if (!doc) return err('文档不存在', 404);
       const parsed = JSON.parse(doc.content);
-      /* 按身份裁剪可见层级：admin 全看；访客看 L0 简报 + L1 同事协同，
-         L2「我的清单」是私人的不外露。
-         两种身份都附带同一份 __brief（服务端统一算出），
-         保证「访客看到的简报」与「我看到的简报」内容完全一致。 */
+      /* 访客与管理员看到的内容一致（都是三层），区别只在能不能改。
+         __brief 由服务端统一算出，保证简报内容在任何身份下都相同。 */
       return json({
         region,
         rev: doc.rev,
         updatedAt: doc.updated_at,
-        doc: isAdmin ? withBrief(parsed) : scopeForRole(parsed, role)
+        doc: withBrief(parsed)
       });
     }
     if (p === '/api/doc' && method === 'PUT'){
@@ -263,7 +261,7 @@ export class Api {
     if (p === '/api/review' && method === 'GET'){
       const region = url.searchParams.get('region') || '';
       const period = url.searchParams.get('period') || periodOf();
-      return this.review(ws, region, period, role);
+      return this.review(ws, region, period);
     }
 
     if (p === '/api/diff' && method === 'GET'){
@@ -513,7 +511,7 @@ export class Api {
     return json({ ok: true, rev: nextRev, updatedAt: ts });
   }
 
-  async review(ws, regionId, period, role = 'admin'){
+  async review(ws, regionId, period){
     let doc;
     if (regionId){
       const docRow = await this.repo.getDoc(ws.id, regionId);
@@ -538,22 +536,19 @@ export class Api {
     const periodEnd = period + '-32';
     const periodStart = period + '-00';
     const inRange = revs.filter(r => r.created_at >= periodStart && r.created_at <= periodEnd);
-    /* 只读身份先裁剪再比对：访客看 L0+L1 的变化，L2 不外露 */
-    const scopeDoc = (content) => {
-      const parsed = JSON.parse(content);
-      return role === 'admin' ? parsed : scopeForRole(parsed, role);
-    };
+    /* 只读与管理员看到的内容一致（访客看全部三层），
+       所以回顾的 diff 不需要按角色裁剪。 */
     let diff = { added: [], removed: [], changed: [] };
     if (inRange.length >= 2){
       const newest = await this.repo.getRevision(inRange[0].id);
       const oldest = await this.repo.getRevision(inRange[inRange.length - 1].id);
-      if (newest && oldest) diff = diffDocs(scopeDoc(oldest.content), scopeDoc(newest.content));
+      if (newest && oldest) diff = diffDocs(JSON.parse(oldest.content), JSON.parse(newest.content));
     } else if (inRange.length === 1){
       const only = await this.repo.getRevision(inRange[0].id);
       const prev = revs.find(r => r.created_at < inRange[0].created_at);
       if (only && prev){
         const p = await this.repo.getRevision(prev.id);
-        if (p) diff = diffDocs(scopeDoc(p.content), scopeDoc(only.content));
+        if (p) diff = diffDocs(JSON.parse(p.content), JSON.parse(only.content));
       }
     }
     const stats = monthlyStats(doc, period);

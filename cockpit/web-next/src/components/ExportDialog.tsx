@@ -1,11 +1,12 @@
 import * as React from 'react';
 import { useApp } from '../lib/store';
-import { Button, Dialog } from '../lib/ui';
+import { Button, Check, Dialog } from '../lib/ui';
 import { exportHtml, exportJson, exportPng, exportSvg, printPage } from '../lib/export';
 
 /* ============================================================
-   导出 —— 一份内容，四种去处
-   · PNG   贴汇报材料
+   导出 —— 一份内容，五种去处
+   · PNG   整页超清长图，贴汇报材料
+   · SVG   真矢量，放大不糊
    · HTML  离线打开、转发给他人
    · JSON  数据备份
    · 打印  另存为 PDF
@@ -15,6 +16,7 @@ export function ExportDialog({ open, onClose }: { open: boolean; onClose: () => 
   const { doc, regions, regionId } = useApp();
   const [busy, setBusy] = React.useState('');
   const [msg, setMsg] = React.useState('');
+  const [keepWatermark, setKeepWatermark] = React.useState(true);
 
   React.useEffect(() => {
     if (open) setMsg('');
@@ -29,13 +31,13 @@ export function ExportDialog({ open, onClose }: { open: boolean; onClose: () => 
     setMsg('');
     try {
       if (kind === 'png') {
-        await exportPng(title);
+        await exportPng(title, { watermark: keepWatermark });
         setMsg('高清长图已导出（PNG · 2 倍）');
       } else if (kind === 'svg') {
-        exportSvg(title);
+        exportSvg(title, { watermark: keepWatermark });
         setMsg('矢量图已导出（SVG · 放大不糊）');
       } else if (kind === 'html') {
-        exportHtml(title);
+        exportHtml(title, { watermark: keepWatermark });
         setMsg('单文件 HTML 已导出');
       } else if (kind === 'json') {
         exportJson(doc!, title);
@@ -94,6 +96,14 @@ export function ExportDialog({ open, onClose }: { open: boolean; onClose: () => 
         </Button>
       }
     >
+      <div className='mb-3 flex items-center gap-2 rounded-md bg-[var(--color-surface-2)] px-3 py-2'>
+        <Check
+          checked={keepWatermark}
+          onChange={setKeepWatermark}
+          label='保留水印（便于追溯来源）'
+        />
+      </div>
+
       <div className='space-y-2'>
         <Item k='png' primary label='导出高清长图（PNG）' desc='整页长图，2 倍清晰度，可直接贴进汇报材料' />
         <Item k='svg' label='导出矢量图（SVG）' desc='真正的矢量图，放大不糊，PPT 与打印都适用' />
