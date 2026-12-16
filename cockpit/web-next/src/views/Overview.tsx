@@ -64,6 +64,12 @@ export function Overview({ region }: { region?: Region }) {
     regions.find((r) => r.id === (region?.id || '')) ||
     regions[0];
 
+  /* 「待领导拍板」条目就在本页的拍板表里，点击滚动定位过去 */
+  const decisionsRef = React.useRef<HTMLDivElement | null>(null);
+  const scrollToDecisions = () => {
+    decisionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
   const levelLabel = (v: string) =>
     LEVEL_STATUS.find((x) => x[0] === v)?.[1] || '—';
   const statusLabel = (v: string) =>
@@ -117,7 +123,7 @@ export function Overview({ region }: { region?: Region }) {
             <CardBody className='space-y-2 py-3'>
               <button
                 type='button'
-                onClick={() => actions.setView('L2')}
+                onClick={scrollToDecisions}
                 className='flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-[var(--color-surface-2)]'
               >
                 <span className='num text-[20px] font-semibold leading-none text-[var(--color-y-ink)]'>
@@ -161,7 +167,8 @@ export function Overview({ region }: { region?: Region }) {
       <div className='grid grid-cols-[minmax(0,1fr)_340px] gap-3.5'>
         <div className='space-y-3.5'>
           {otherL0.map((b) => (
-            <Card key={b.id}>
+            <div key={b.id} ref={b.type === 'table' ? decisionsRef : undefined}>
+            <Card>
               <CardHeader
                 title={b.type === 'table' ? b.title || '事项' : '内容'}
                 hint={b.type === 'table' ? b.hint : undefined}
@@ -180,6 +187,7 @@ export function Overview({ region }: { region?: Region }) {
                 />
               </CardBody>
             </Card>
+            </div>
           ))}
         </div>
 
