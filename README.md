@@ -1,55 +1,56 @@
-# PM Cockpit · 在线项目管理驾驶舱
+# PM Cockpit
 
-> 给海外属地负责人一个人用的项目管理驾驶舱：**多属地 · 版本历史 · 月度回顾 · 自动备份 · 拖拽排序**。
-> 面向非程序员：Docker 一条命令，或 Cloudflare 一键部署，改完点保存即可。
+多属地项目管理驾驶舱 —— 给海外属地负责人一个人用的工作台。
 
----
-
-## 一、这是什么
-
-把项目内容组织成三层结构，按读者分层，同一份材料不同角色看到不同粒度：
-
-| 层 | 给谁看 | 放什么 |
-|---|---|---|
-| **L0** | 最高领导 | 状态灯、数字卡、最核心的一件事、当月日历 |
-| **L1** | 直属领导 + 协同方 | 需拍板事项、协同方对照表、进展看板（四列流转） |
-| **L2** | 执行人（你） | 动作清单、风险台账、关键节点 |
-
-五件在线版才有的事：
-
-1. **多属地** —— 马来西亚、泰国各自独立管理，顶栏一键切换；「总览」汇总成一份只读视图
-2. **版本历史** —— 每次保存自动留档，可查看、可回滚、可对比两个时点的差异
-3. **月度回顾** —— 自动统计本月完成/进行中/受阻/待启动，以及本月新增、移除、变更的条目
-4. **自动备份** —— 每天把快照推送到你的 GitHub 私有仓（人可读的 JSON + Markdown）
-5. **专业界面** —— React + TypeScript + Tailwind v4 重写，键盘可达、增量渲染、拖拽顺手
+把「L0 简报 / L1 协同 / L2 我的」三层信息放在同一个系统里，
+配多属地、版本历史、月度回顾、自动备份与水印，
+目标是让负责人不必靠记忆碎片推进工作。
 
 ---
 
-## 二、快速开始
+## 它解决什么
 
-### 方式 A：Docker（推荐给有服务器的人）
+| 痛点 | 系统里的做法 |
+|---|---|
+| 每次汇报都要翻聊天记录找状态 | L0 领导简报：一屏看完当前状态、风险点、我需要他给我什么、我在做什么 |
+| 同事之间不知道谁欠什么 | L1 同事协同：各协同方要做什么、卡点在哪、什么时候要 |
+| 承诺过的事容易忘 | L2 我的清单：每行都有截止日与可验收的完成标准 |
+| 多个属地内容混在一起 | 属地独立文档 + 跨属地只读总览 |
+| 改错了找不回来 | 每次保存自动留档，可查看、可回滚 |
+| 月底不知道这个月变了什么 | 月度回顾：语义 diff（谁改了什么字段）+ 状态分布 |
+| 内容外流无法追责 | WPS 式水印（文字 + 访客昵称 + 访问标识 + 时间） |
 
-```bash
-cd cockpit
-cp deploy/.env.example deploy/.env
-# 编辑 deploy/.env，把两个密码都改掉
+---
 
-docker compose -f deploy/docker-compose.yml up -d
+## 三层架构
+
+```
+L0  简报    给直属领导      当前状态 · 风险点 · 我要他给我什么 · 我在做什么
+L1  协同    给同事          各人要做什么 · 卡点 · 时点
+L2  我的    给自己          动作清单 · 风险台账 · 关键节点
 ```
 
-浏览器打开 `http://你的服务器IP:8788`，用管理账户登录（用户名密码见 `deploy/.env`）。
+L0 是同一份内容在不同读者眼中的三个切面，不是三份数据。
+改一处，三层同时变。
 
-### 方式 B：Cloudflare Workers（数据在 Cloudflare，配好域名即上线）
+> L0 里的「风险点」与「我在做什么」不是另维护的文档，
+> 而是从 L2 的风险台账与动作清单**实时派生**——所以永远不会与真实进度脱节。
+
+---
+
+## 快速开始
+
+### 方式一：Cloudflare Workers（推荐，数据自持）
 
 ```bash
-cd cockpit
-npm install -g wrangler@latest
+git clone <你的仓库> && cd <你的仓库>/cockpit
 
 # 1. 构建前端
 cd web-next && npm install && npx vite build && cd ..
 
-# 2. 建库，把返回的 database_id 填进 deploy/wrangler.toml
-npx wrangler d1 create pm-cockpit-db
+# 2. 改部署配置
+#    cockpit/deploy/wrangler.toml 里填 database_id、密码
+npx wrangler d1 create pm-cockpit-db   # 把返回的 id 填进 wrangler.toml
 
 # 3. 建表
 npx wrangler d1 execute pm-cockpit-db --remote --config deploy/wrangler.toml --file=deploy/schema.sql
@@ -58,145 +59,122 @@ npx wrangler d1 execute pm-cockpit-db --remote --config deploy/wrangler.toml --f
 npx wrangler deploy --config deploy/wrangler.toml
 ```
 
-得到 `https://pm-cockpit.<你的子域>.workers.dev`
+首次启动会自动创建管理账户与查看密码（见 `wrangler.toml` 的 `[vars]`）。
 
-> **更省事的做法**：用 GitHub Actions 自动部署。在仓库 Settings → Secrets 里加两个 Secret
-> （`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`），之后每次 push 到 main 就自动上线，
-> 详见 `.github/workflows/deploy.yml`。
-
-### 方式 C：本地先看看
+### 方式二：Docker（自托管）
 
 ```bash
 cd cockpit
-INIT_ADMIN_PASSWORD=你的管理密码 INIT_VIEW_PASSWORD=你的查看密码 npm start
-# 打开 http://localhost:8788
+docker compose up -d
 ```
+
+默认监听 `http://localhost:8788`，数据落在 `cockpit/data/`。
 
 ---
 
-## 三、怎么用（给非程序员）
+## 双通道认证
 
-### 登录与安全
-
-登录页有两个通道：
-
-| 通道 | 用途 | 权限 |
+| 通道 | 凭据 | 权限 |
 |---|---|---|
-| **管理账户** | 你自己用 | 可编辑、可管理、可改密码 |
-| **查看密码** | 给领导 / 协同方看 | **只读**，改不了任何内容 |
+| 管理账户 | 用户名 + 密码 | 全部读写 |
+| 查看密码 | 单一密码 | **服务端强制只读**，写操作一律 403 |
 
-- 默认管理账户 `admin` / `admin`，默认查看密码 `123456`
-- **两者都能在登录后修改**：顶栏点用户名 → 「账户设置」
-- 密码错 8 次会锁 15 分钟，防止被人猜
-- 数据存在你自己的服务器或 Cloudflare 账户里，不经过任何第三方
-- 只读限制在**服务端强制**：访客即使绕过界面也写不进去（返回 403）
+查看密码用于把系统分享给领导或协同方 —— 对方能看能导出，但改不了任何内容。
+只读是在服务端判定的，不是前端藏按钮。
 
-### 属地
-- 顶栏「总览 / 马来西亚 / 泰国」切换
-- **总览**是汇总视图，**只读**（不能编辑，避免误改）
-- 点 ⚙ 设置属地：改名称、时区、每周工作日、节假日清单
-- 日历上点任意一天 → 循环切换「工作日 → 休息日 → 节假日」，只影响那一天
-
-### 编辑
-1. 点顶栏「编辑」进入编辑态（总览下不可编辑，需切到具体属地）
-2. **文字直接点着改**，标题、说明、建议、备注都能改
-3. **状态 / 等级**列是下拉框
-4. **看板卡片**：
-   - 点卡片标题 → 打开详情，填九个字段（执行人 / 来源 / 说明 / 需求 / 卡点 / 影响 / 依据 / 完成标准 / 节点）
-   - `⠿` 按住拖动 —— **拖动时卡片会折叠成紧凑形态**，长内容不再挡住视线
-   - 拖到别的列 = 直接改状态（松手即生效），落到列末尾
-   - 拖到某张卡上 = 插到那张卡前面
-   - 每列底部「＋ 加卡」新建卡片
-5. **表格**：表尾「＋ 加一行」；表头可改列名、删列、加列
-6. **板块**：卡片右上角 ↑ ↓ 调整顺序，✕ 删除；层底「＋ 添加板块」新建
-7. 停止输入 1.8 秒后**自动保存**，也可以点「保存」立即存
-8. `⌘K` / `Ctrl+K` 打开命令面板，快速跳视图、切属地、开面板
-
-### 历史与回顾
-- **历史**：顶栏「历史」，每次保存都有版本，可回滚到任意版本
-- **回顾**：顶栏「回顾」，选月份 → 一页纸看清「本月完成/进行中/受阻/待启动」「本月新增/移除/变更了什么」
-- **节点**：L2 执行层的「关键节点」板块，每月建一个可验收的关口，到期时回顾用
-
-### 导出
-顶栏「导出」提供四种去处：
-
-- **高清图片 PNG** —— 整页长图，2 倍清晰度，可直接贴进汇报材料
-- **单文件 HTML** —— 样式内联，离线也能打开，转给他人照样看到排版
-- **JSON** —— 纯数据备份，可用于迁移或自查
-- **打印 / 另存为 PDF** —— 走浏览器打印，排版按纸张宽度自适应
-
-### 水印
-
-顶栏「水印」按钮打开设置（参考 WPS 文档水印）：
-
-- **水印内容**：自定义文字，默认「内部数据，严禁外流」
-- **访客水印**：可分别开关「访客昵称」「访问标识」「访问时间」——被截图外传后可定位来源
-- **透明度**：滑块调节，默认 30%
-- **对自己隐藏水印**：管理员本人看不到，但别人依然看得到（设置随内容一起保存）
-- 水印平铺整页
+密码随时可在「账户设置」里改。
 
 ---
 
-## 四、GitHub 自动备份
-
-配置三个环境变量即可：
-
-| 变量 | 说明 |
-|---|---|
-| `GITHUB_TOKEN` | Fine-grained PAT，勾选该私有仓的 Contents 读写权限 |
-| `GITHUB_REPO` | 形如 `my-org/my-private-repo` |
-| `GITHUB_BRANCH` | 分支名，默认 `main` |
-
-开启后每天自动写入：
-
-```
-data/马来西亚/2026-12-15.json   ← 当天快照
-data/泰国/2026-12-15.json
-data/MILESTONES.md               ← 全部关键节点（Markdown，可直接读）
-```
-
-备份写入独立的 `backups` 分支，与代码 `main` 分支隔离，互不冲突。
-Workers 侧在 `wrangler.toml` 的 `[triggers]` 里已配好每日 cron（UTC 03:00）。
-
----
-
-## 五、目录结构
+## 目录结构
 
 ```
 cockpit/
-  server/              后端（零 npm 依赖，Web 标准 API）
-    worker.js          Cloudflare Workers 入口（Workers + D1）
-    node-server.js     Node/Docker 入口（node:sqlite）
-    lib/
-      api.js           全部 API 路由
-      db.js            存储抽象：D1 与 SQLite 两份实现
-      auth.js          密码哈希、会话、登录限速
-      backup.js        GitHub 自动备份
-  shared/model.js      共享文档模型与算法（前后端唯一真相源）
-  web-next/            前端（React + Vite + TypeScript + Tailwind v4）
-    src/
-      lib/             api · store · docops · fields · export · ui
-      components/      看板 · 表格 · 日历 · 卡片编辑 · 历史/回顾/导出面板
-      views/           L0 / L1 / L2 三个视图
-  deploy/              Dockerfile / compose / wrangler.toml / schema.sql
-  scripts/
-    import-legacy.mjs  旧版单文件 → 新版结构化数据
-    export-schema.mjs  导出建表 SQL（供 CI 用）
-  seed/seed.json       初始内容（脱敏示例模板）
+├── server/              后端（双运行时，同一份 API 层）
+│   ├── worker.js        Cloudflare Workers 入口（Workers + D1）
+│   ├── node-server.js   Node 入口（node:sqlite，无 npm 依赖）
+│   └── lib/
+│       ├── api.js       路由与业务逻辑
+│       ├── auth.js      scrypt 哈希 + 会话 cookie
+│       ├── db.js        Repository 抽象（D1 / SQLite 两实现）
+│       └── backup.js    每日备份到 GitHub
+├── shared/model.js      文档模型与算法（前后端唯一真相源）
+├── web-next/            前端（React + Vite + TS + Tailwind v4）
+│   └── src/
+│       ├── lib/         api · store · docops · fields · export · ui
+│       ├── components/  看板 · 表格 · 日历 · 卡片编辑 · 历史/回顾/导出面板
+│       └── views/       L0 / L1 / L2 三个视图
+├── deploy/              wrangler.toml · Dockerfile · schema.sql
+├── seed/seed.json       示例模板（首次启动内容）
+└── scripts/             旧单文件导入 · schema 导出
 ```
 
-**前端为什么是 React**：整页重建的做法每次改动都把 DOM 推倒重来，卡片展开状态会丢。
+### 前端为什么是 React
+
+旧版是 vanilla JS 整页重建 —— 每次改动都把 DOM 推倒重来，卡片展开状态会丢。
 现在改成不可变更新 + 增量渲染，状态不丢，交互才站得住。
 
-**后端零 npm 依赖**：只用 Node 内置模块和 Web 标准 API。
-同一份代码跑在 Workers 和 Docker 上，靠存储适配器切换 D1 / SQLite。
+关键依赖（刻意选少）：
+
+- `dnd-kit` —— 拖拽排序，跨列即改状态
+- `Tailwind v4` + `@theme` —— 设计令牌集中在一处
+- `Radix` —— 无障碍原语（对话框、复选框等）
+- `lucide-react` —— 图标
+
+UI 基础组件（Button / Input / Dialog / Card…）的源码直接放在 `src/lib/ui.tsx`，
+不依赖黑盒组件库 —— 想改成自己的样子随时改。
 
 ---
 
-## 六、许可与署名
+## 常用操作
 
-本作品由 **Labib** 设计并开发，采用 **GNU General Public License v3.0（GPL-3.0）**。
+| 操作 | 怎么做 |
+|---|---|
+| 切换视图 | 顶栏「简报 / 协同 / 我的」 |
+| 切换属地 | 顶栏属地按钮；齿轮图标改工作日与节假日 |
+| 快速跳转 | `⌘K` / `Ctrl+K` 打开命令面板 |
+| 保存 | `⌘S` / `Ctrl+S`，或顶栏保存按钮（另有自动保存） |
+| 编辑内容 | 点「编辑」进入编辑态：改文字、加行、加卡、加板块 |
+| 改卡片详情 | 点卡片标题，展开九个字段（执行人/来源/说明/需求/卡点/影响/依据/完成标准/节点） |
+| 调状态 | 把卡片拖到别的列 |
+| 看历史 | 顶栏「历史」，可回滚到任意版本 |
+| 月度回顾 | 顶栏「回顾」，可切月份 |
+| 导出 | 顶栏「导出」：PNG 长图 / 单文件 HTML / JSON / 打印 PDF |
 
-二次开发或派生项目必须保留署名与许可证，并在显著位置注明出处：「基于 PM Cockpit（作者 Labib / hackerbs.com）」。
+---
 
-个人主页 · 知识库：https://hackerbs.com ｜ 个人主页：https://halbyte.com
+## 数据与备份
+
+- 主存：D1（Cloudflare）或 SQLite（Docker）
+- 备份：每日 UTC 03:00 自动推送到 GitHub 仓库的 `backups` 分支
+  - `data/<属地>/<日期>.json` —— 每日快照
+  - `data/MILESTONES.md` —— 关键节点台账
+- 备份分支与代码 `main` 分支隔离，互不冲突
+- 手动备份：`POST /api/backup`
+
+代码与数据都在你自己的 GitHub 私有仓里 —— 平台跑路也不丢数据。
+
+---
+
+## 部署流水线
+
+`.github/workflows/deploy.yml`：push 到 `main` 即自动
+
+1. `npm install` + `vite build`
+2. 把 `seed/seed.json` 放进静态资源目录
+3. `wrangler d1 execute` 应用建表
+4. `wrangler deploy`
+
+需要的 Secrets：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`。
+
+---
+
+## 已知限制
+
+- Docker 镜像未经实机验证（本机无 docker/podman），仅做配置层校验
+- 总览视图是各属地的聚合，只读 —— 编辑请切到具体属地
+- PNG 导出依赖浏览器对 SVG `foreignObject` 的支持，Chrome / Edge / Safari 正常
+
+---
+
+署名：Labib
