@@ -64,7 +64,16 @@ function cloneForExport(): HTMLElement {
   clone.style.opacity = '1';
   clone.style.pointerEvents = 'auto';
   clone.querySelectorAll('[data-export-ignore]').forEach((el) => el.remove());
-  clone.querySelectorAll('button, select, input, textarea').forEach((el) => {
+  /* 编辑态下状态列是 <select>，直接删会连内容一起丢。
+     先把选中项的文字写成静态文本，再删控件。 */
+  clone.querySelectorAll('select').forEach((sel) => {
+    const opt = sel.options[sel.selectedIndex];
+    const span = document.createElement('span');
+    span.textContent = opt ? opt.textContent : '';
+    span.style.cssText = 'font-size:11.5px;color:var(--color-ink-2);';
+    sel.replaceWith(span);
+  });
+  clone.querySelectorAll('button, input, textarea').forEach((el) => {
     /* 保留只读文本，删掉一切表单控件 */
     el.remove();
   });
