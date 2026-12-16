@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 /* ============================================================
  * 旧版单文件 → 新版结构化文档 导入工具
- *   node scripts/import-legacy.mjs ../pm-cockpit.html > seed/seed.json
+ *   node scripts/import-legacy.mjs /路径/旧版看板.html > seed/seed.json
  * 零依赖：标签扫描（正确处理嵌套），按开标签属性精确匹配元素。
  * ============================================================ */
 import fs from 'node:fs';
 
-const src = process.argv[2] || '../pm-cockpit.html';
+const src = process.argv[2];
+if (!src){
+  console.error('用法：node scripts/import-legacy.mjs <旧版单文件.html> > seed/seed.json');
+  process.exit(1);
+}
 let html = fs.readFileSync(src, 'utf8');
 /* 去掉脚本与注释，避免 JS 字符串里的标签干扰 */
 html = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '');

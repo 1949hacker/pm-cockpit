@@ -5,8 +5,8 @@ data/
 .wrangler/
 .dev.vars
 
-# 初始内容是构建产物：由 CI 或 npm run schema 生成后拷入 web/
-cockpit/web/seed.json
+# 初始内容是构建产物：由 CI 在构建前端时拷入静态资源目录
+cockpit/web-next-dist/seed.json
 
 # 本地环境变量（含访问密码与 GitHub Token，切勿提交）
 .env
