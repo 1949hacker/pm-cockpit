@@ -185,15 +185,33 @@ export function AccountDialog({
 
   const saveView = async () => {
     setErr(''); setMsg('');
+    const pw = vnext;
     try {
-      const res = await api.changeViewPassword(vnext);
+      const res = await api.changeViewPassword(pw);
       setMsg(
         res.passwordRequired
           ? '访问密码已更新，旧密码立即失效'
           : '已取消访问密码 —— 现在拿到链接的人可直接只读查看'
       );
       setVnext('');
-      setShareUrl('');
+      /* 密码刚输入过，顺手把分享链接也生成好，省得再输一遍 */
+      if (res.passwordRequired && pw){
+        try {
+          const link = await api.shareLink(pw);
+          setShareUrl(link.url);
+          setSharePw('');
+          try {
+            await navigator.clipboard.writeText(link.url);
+            setMsg('访问密码已更新，分享链接已生成并复制到剪贴板');
+          } catch (_) {
+            setMsg('访问密码已更新，分享链接已生成，请手动复制');
+          }
+        } catch (_) {
+          /* 生成链接失败不影响密码已改成功 */
+        }
+      } else {
+        setShareUrl('');
+      }
     } catch (e: any) { setErr(e.message); }
   };
 
