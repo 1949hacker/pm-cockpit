@@ -156,6 +156,17 @@ function Login() {
 
 function App() {
   const app = useApp();
+
+  /* 地址栏里若带 pw（分享链接），一律清掉 ——
+     密码不该留在地址栏、浏览器历史与 Referer 里。
+     登录页的自动登录会先把密码取走，这里兜底「已登录」的情况。 */
+  React.useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (!q.has('pw')) return;
+    q.delete('pw');
+    const rest = q.toString();
+    history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  }, []);
   const { doc, regions, regionId, view, actions, editing, role, dirty, saving } = app;
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [wmOpen, setWmOpen] = React.useState(false);
