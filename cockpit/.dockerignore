@@ -1,0 +1,57 @@
+# ============================================================
+# Docker 构建上下文排除规则
+# 上下文根 = cockpit/（见 deploy/docker-compose.yml 的 build.context: ..）
+# ============================================================
+#
+# 注意：Docker 的 .dockerignore 与 .gitignore 不同 ——
+# 不含 / 的模式只匹配「根层级」这一层，嵌套路径需要 **/ 前缀。
+# 因此下面每条都成对给出：根层级 + 任意层级。
+
+# ---------- 依赖：最关键的一条 ----------
+# 宿主机的 node_modules 里带平台专属原生模块
+# （macOS 的 lightningcss-darwin-arm64、@rolldown/binding-darwin-*），
+# 进了 Linux 镜像就会覆盖容器内 npm ci 装好的版本，vite build 直接失败。
+node_modules
+**/node_modules
+
+# ---------- 构建产物 ----------
+web-next-dist
+**/web-next-dist
+dist
+**/dist
+
+# ---------- 本地数据与缓存 ----------
+data
+**/data
+.wrangler
+**/.wrangler
+*.sqlite
+**/*.sqlite
+*.sqlite-wal
+**/*.sqlite-wal
+*.sqlite-shm
+**/*.sqlite-shm
+
+# ---------- 密钥与本地配置 ----------
+# deploy/.env 里有管理密码与 GitHub Token，绝不能进镜像或构建上下文。
+.env
+**/.env
+!.env.example
+!**/.env.example
+deploy/.env
+
+# ---------- 版本控制与编辑器 ----------
+.git
+**/.git
+.gitignore
+**/.gitignore
+.DS_Store
+**/.DS_Store
+.vscode
+.idea
+
+# ---------- 日志 ----------
+*.log
+**/*.log
+npm-debug.log*
+**/npm-debug.log*
