@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useApp } from '../lib/store';
 import { Button, Dialog } from '../lib/ui';
-import { exportHtml, exportJson, exportPng, printPage } from '../lib/export';
+import { exportHtml, exportJson, exportPng, exportSvg, printPage } from '../lib/export';
 
 /* ============================================================
    导出 —— 一份内容，四种去处
@@ -30,7 +30,10 @@ export function ExportDialog({ open, onClose }: { open: boolean; onClose: () => 
     try {
       if (kind === 'png') {
         await exportPng(title);
-        setMsg('高清图片已导出');
+        setMsg('高清长图已导出（PNG · 2 倍）');
+      } else if (kind === 'svg') {
+        exportSvg(title);
+        setMsg('矢量图已导出（SVG · 放大不糊）');
       } else if (kind === 'html') {
         exportHtml(title);
         setMsg('单文件 HTML 已导出');
@@ -92,7 +95,8 @@ export function ExportDialog({ open, onClose }: { open: boolean; onClose: () => 
       }
     >
       <div className='space-y-2'>
-        <Item k='png' primary label='导出高清图片（PNG）' desc='整页长图，2 倍清晰度，可直接贴进汇报材料' />
+        <Item k='png' primary label='导出高清长图（PNG）' desc='整页长图，2 倍清晰度，可直接贴进汇报材料' />
+        <Item k='svg' label='导出矢量图（SVG）' desc='真正的矢量图，放大不糊，PPT 与打印都适用' />
         <Item k='html' label='导出单文件 HTML' desc='样式内联，离线也能打开，转给他人照样看到排版' />
         <Item k='json' label='导出 JSON' desc='纯数据备份，可用于迁移或自查' />
         <Item k='print' label='打印 / 另存为 PDF' desc='走浏览器打印，排版按纸张宽度自适应' />

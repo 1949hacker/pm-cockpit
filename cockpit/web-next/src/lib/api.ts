@@ -31,7 +31,7 @@ export interface Bootstrap {
 export const api = {
   bootstrap: () => request<Bootstrap>('/api/bootstrap'),
 
-  login: (mode: 'admin' | 'lead' | 'viewer', username: string, password: string) =>
+  login: (mode: 'admin' | 'viewer', username: string, password: string) =>
     request<{ ok: boolean; username: string; role: string }>('/api/login', {
       method: 'POST',
       body: JSON.stringify({ mode, username, password })
@@ -120,10 +120,17 @@ export const api = {
       body: JSON.stringify({ currentPassword, newPassword })
     }),
 
-  changeViewPassword: (currentPassword: string, newPassword: string) =>
-    request<{ ok: boolean }>('/api/account/view-password', {
+  changeViewPassword: (newPassword: string) =>
+    request<{ ok: boolean; passwordRequired: boolean }>('/api/account/view-password', {
       method: 'POST',
-      body: JSON.stringify({ currentPassword, newPassword })
+      body: JSON.stringify({ newPassword })
+    }),
+
+  /** 生成分享链接：把访问密码写进 URL（类百度网盘提取码） */
+  shareLink: (password: string) =>
+    request<{ ok: boolean; url: string; password: string }>('/api/share-link', {
+      method: 'POST',
+      body: JSON.stringify({ password })
     }),
 
   backup: () => request<{ ok: boolean; written: string[] }>('/api/backup', { method: 'POST' })

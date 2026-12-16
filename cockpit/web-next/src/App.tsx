@@ -29,7 +29,7 @@ const VIEWS: { key: ViewKey; label: string; desc: string }[] = [
 
 function Login() {
   const { actions } = useApp();
-  const [mode, setMode] = React.useState<'admin' | 'lead' | 'viewer'>('admin');
+  const [mode, setMode] = React.useState<'admin' | 'viewer'>('admin');
   const [username, setUsername] = React.useState('admin');
   const [password, setPassword] = React.useState('');
   const [err, setErr] = React.useState('');
@@ -37,7 +37,7 @@ function Login() {
 
   const submit = async () => {
     setErr('');
-    if (!password) { setErr('请输入密码'); return; }
+    if (!password && mode === 'admin') { setErr('请输入密码'); return; }
     setBusy(true);
     try {
       await api.login(mode, username, password);
@@ -48,15 +48,43 @@ function Login() {
     }
   };
 
+  /* 分享链接带 pw → 直接以访客身份进入（类百度网盘提取码） */
+  React.useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    const pw = q.get('pw');
+    if (!pw) return;
+    setMode('viewer');
+    setPassword(pw);
+    /* 清掉地址栏里的密码，避免被复制走或截图泄露 */
+    const clean = location.pathname + location.hash;
+    history.replaceState(null, '', clean);
+    (async () => {
+      try {
+        await api.login('viewer', '', pw);
+        location.reload();
+      } catch (e: any) {
+        setErr(e.message || '链接无效或密码已变更');
+      }
+    })();
+  }, []);
+
   return (
     <div className="flex min-h-screen items-center justify-center p-6">
       <div className="w-full max-w-[380px]">
         <div className="mb-6 text-center">
+          <img
+            src="/halbyte-logo.png"
+            alt="halbyte"
+            className="mx-auto mb-3 h-[38px] w-[38px] rounded-[10px] object-contain"
+          />
           <div className="text-[15px] font-semibold tracking-tight text-[var(--color-ink)]">
             PM Cockpit
           </div>
           <div className="mt-1 text-[12.5px] text-[var(--color-ink-4)]">
             项目管理驾驶舱
+          </div>
+          <div className="mt-1.5 text-[11px] text-[var(--color-ink-4)]">
+            出品：halbyte
           </div>
         </div>
 
@@ -64,8 +92,7 @@ function Login() {
           <div className="mb-4 flex gap-1 rounded-lg bg-[var(--color-line-soft)] p-1">
             {([
               { k: 'admin', label: '管理账户' },
-              { k: 'lead', label: '领导查看' },
-              { k: 'viewer', label: '同事查看' }
+              { k: 'viewer', label: '访客账户' }
             ] as const).map((t) => (
               <button
                 key={t.k}
@@ -92,18 +119,12 @@ function Login() {
               />
             </Field>
           ) : (
-            <Field
-              hint={
-                mode === 'lead'
-                  ? '领导只读：看 L0 简报与 L1 同事协同，看不到你的私人清单'
-                  : '同事只读：只看 L1 同事协同，无法修改任何内容'
-              }
-            >
+            <Field hint="只读访问：看领导简报与同事协同，无法修改任何内容">
               <Input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'lead' ? '领导查看密码' : '同事查看密码'}
+                placeholder="访问密码"
                 onKeyDown={(e) => e.key === 'Enter' && submit()}
               />
             </Field>
@@ -293,23 +314,6 @@ function App() {
     return items;
   }, [doc, regions, editing, actions]);
 
-  /* 可见层级：admin 全看；lead 看 L0+L1；viewer 只看 L1 */
-  const visibleViews = React.useMemo(
-    () => VIEWS.filter((v) => {
-      if (role === 'admin') return true;
-      if (role === 'lead') return v.key !== 'L2';
-      return v.key === 'L1';
-    }).map((v) => v.key),
-    [role]
-  );
-
-  /* 角色变化后若停在不可见视图，回退到第一个可见视图。
-     必须放在所有 early return 之前，否则 Hook 顺序会随登录状态变化而错乱。 */
-  React.useEffect(() => {
-    if (visibleViews.length && visibleViews.indexOf(view) < 0) {
-      actions.setView(visibleViews[0]);
-    }
-  }, [role, view, visibleViews, actions]);
 
   if (!app.booted) {
     return (
@@ -332,13 +336,20 @@ function App() {
           {/* 品牌 + 视图切换 */}
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <span className="h-[7px] w-[7px] rounded-full bg-[var(--color-brand)]" />
+              <img
+                src="/halbyte-logo.png"
+                alt="halbyte"
+                className="h-[22px] w-[22px] rounded-[6px] object-contain"
+              />
               <span className="text-[13.5px] font-semibold tracking-tight text-[var(--color-ink)]">
                 PM Cockpit
               </span>
+              <span className="text-[11px] font-medium text-[var(--color-ink-4)]">
+                by halbyte
+              </span>
             </div>
             <div className="flex gap-0.5 rounded-lg bg-[var(--color-line-soft)] p-0.5">
-              {VIEWS.filter((v) => visibleViews.indexOf(v.key) >= 0).map((v) => (
+              {VIEWS.map((v) => (
                 <button
                   key={v.key}
                   type="button"
@@ -525,6 +536,27 @@ function App() {
           <Execution />
         )}
       </main>
+
+      {/* 导出用的整页容器：三层内容都在，导出得到的是一张完整长图 */}
+      <div className="export-capture" aria-hidden>
+        <div className="mx-auto max-w-[1500px] px-6 py-5">
+          <div className="mb-4 flex items-baseline gap-3">
+            <h1 className="text-[17px] font-semibold tracking-tight text-[var(--color-ink)]">
+              {doc?.workspace?.title || '驾驶舱'}
+            </h1>
+            <Badge tone="neutral">
+              {currentRegion ? currentRegion.name : '总览 · 全部属地'}
+            </Badge>
+          </div>
+          <Overview region={currentRegion} />
+          <div className="mt-5">
+            <Decisions />
+          </div>
+          <div className="mt-5">
+            <Execution />
+          </div>
+        </div>
+      </div>
 
       <WatermarkLayer watermark={watermark} wmSession={wmSession} role={role} />
       <CommandPalette

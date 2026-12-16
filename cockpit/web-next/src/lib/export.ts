@@ -2,10 +2,10 @@ import type { Doc } from './types';
 
 /* ============================================================
    导出
-   · JSON  ：数据备份，可再导入
-   · HTML  ：当前视图快照（样式内联，脱离系统也能打开）
-   · PNG   ：高清长图，可直接贴进汇报材料
-   · 打印  ：浏览器打印，另存为 PDF
+   · PNG   —— 整页超清长图，2 倍清晰度
+   · SVG   —— 真正的矢量图，放大不糊，PPT/打印都行
+   · HTML  —— 单文件（样式内联），离线也能打开
+   · JSON  —— 纯数据备份
    ============================================================ */
 
 function download(blob: Blob, filename: string) {
@@ -48,10 +48,21 @@ function collectCss(): string {
   return parts.join('\n');
 }
 
-/** 克隆当前页面，清掉不该进导出的交互元素 */
+/**
+ * 克隆导出内容。
+ * 优先用 .export-capture（整页：L0+L1+L2 全在一张长图里），
+ * 没有则退回当前视图。
+ */
 function cloneForExport(): HTMLElement {
-  const root = document.getElementById('root');
-  const clone = (root || document.body).cloneNode(true) as HTMLElement;
+  const source =
+    document.querySelector('.export-capture') || document.getElementById('root');
+  const clone = (source || document.body).cloneNode(true) as HTMLElement;
+  /* 离屏容器的定位样式在克隆里要还原，否则 foreignObject 量不到真实尺寸 */
+  clone.style.position = 'static';
+  clone.style.left = 'auto';
+  clone.style.width = '1500px';
+  clone.style.opacity = '1';
+  clone.style.pointerEvents = 'auto';
   clone.querySelectorAll('[data-export-ignore]').forEach((el) => el.remove());
   clone.querySelectorAll('button, select, input, textarea').forEach((el) => {
     /* 保留只读文本，删掉一切表单控件 */
@@ -71,8 +82,8 @@ export function exportHtml(title: string) {
 <html lang="zh-CN"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${title.replace(/</g, '&lt;')}</title>
-<style>${css}</style>
-</head><body class="bg-[var(--color-canvas)]">
+<style>${css}</style></head>
+<body class="bg-[var(--color-canvas)]">
 ${clone.outerHTML}
 </body></html>`;
   download(new Blob([html], { type: 'text/html;charset=utf-8' }), `${title}_${stamp()}.html`);
@@ -84,38 +95,52 @@ export function exportJson(doc: Doc, name: string) {
   download(new Blob([text], { type: 'application/json;charset=utf-8' }), `${name}_${stamp()}.json`);
 }
 
-/** 导出高清 PNG（整页长图） */
-export async function exportPng(title: string): Promise<void> {
-  const clone = cloneForExport();
+/** 把导出内容包成 SVG（矢量，foreignObject 承载 HTML） */
+function buildSvg(clone: HTMLElement): { svg: string; W: number; H: number } {
   const css = collectCss();
-
-  /* 量出内容尺寸 */
-  const holder = document.createElement('div');
-  holder.style.cssText =
-    'position:fixed;left:-99999px;top:0;width:' +
-    Math.max(900, document.documentElement.scrollWidth) + 'px;';
-  holder.appendChild(clone);
-  document.body.appendChild(holder);
-
-  const W = Math.ceil(holder.scrollWidth);
-  const H = Math.ceil(holder.scrollHeight);
-  const scale = Math.min(2, 12000 / Math.max(W, H));
-  const cw = Math.round(W * scale);
-  const ch = Math.round(H * scale);
-
   const styleEl = document.createElement('style');
   styleEl.textContent = css;
   clone.insertBefore(styleEl, clone.firstChild);
 
+  /* 量尺寸：先挂到离屏容器上，foreignObject 需要真实布局 */
+  const holder = document.createElement('div');
+  holder.style.cssText =
+    'position:fixed;left:-99999px;top:0;width:' +
+    Math.max(900, document.documentElement.scrollWidth) +
+    'px;';
+  holder.appendChild(clone);
+  document.body.appendChild(holder);
+  const W = Math.ceil(holder.scrollWidth);
+  const H = Math.ceil(holder.scrollHeight);
   const markup = new XMLSerializer().serializeToString(clone);
   document.body.removeChild(holder);
 
   const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="' + cw + '" height="' + ch + '" ' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" ' +
     'viewBox="0 0 ' + W + ' ' + H + '">' +
     '<foreignObject x="0" y="0" width="100%" height="100%">' +
     markup +
     '</foreignObject></svg>';
+  return { svg, W, H };
+}
+
+/** 导出为 SVG 矢量图（放大不糊） */
+export function exportSvg(title: string) {
+  const clone = cloneForExport();
+  const { svg } = buildSvg(clone);
+  download(
+    new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
+    `${title}_${stamp()}.svg`
+  );
+}
+
+/** 导出超清 PNG 长图（2 倍清晰度） */
+export async function exportPng(title: string): Promise<void> {
+  const clone = cloneForExport();
+  const { svg, W, H } = buildSvg(clone);
+  const scale = Math.min(2, 12000 / Math.max(W, H));
+  const cw = Math.round(W * scale);
+  const ch = Math.round(H * scale);
 
   const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   const img = new Image();

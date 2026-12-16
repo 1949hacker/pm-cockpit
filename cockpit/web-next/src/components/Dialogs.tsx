@@ -162,15 +162,16 @@ export function AccountDialog({
   const [info, setInfo] = React.useState<any>(null);
   const [cur, setCur] = React.useState('');
   const [next, setNext] = React.useState('');
-  const [vcur, setVcur] = React.useState('');
   const [vnext, setVnext] = React.useState('');
   const [msg, setMsg] = React.useState('');
   const [err, setErr] = React.useState('');
+  const [sharePw, setSharePw] = React.useState('');
+  const [shareUrl, setShareUrl] = React.useState('');
 
   React.useEffect(() => {
     if (!open) return;
     api.account().then(setInfo).catch(() => {});
-    setCur(''); setNext(''); setVcur(''); setVnext(''); setMsg(''); setErr('');
+    setCur(''); setNext(''); setVnext(''); setMsg(''); setErr(''); setSharePw(''); setShareUrl('');
   }, [open]);
 
   const saveAdmin = async () => {
@@ -185,9 +186,28 @@ export function AccountDialog({
   const saveView = async () => {
     setErr(''); setMsg('');
     try {
-      await api.changeViewPassword(vcur, vnext);
-      setMsg('查看密码已更新');
-      setVcur(''); setVnext('');
+      const res = await api.changeViewPassword(vnext);
+      setMsg(
+        res.passwordRequired
+          ? '访问密码已更新，旧密码立即失效'
+          : '已取消访问密码 —— 现在拿到链接的人可直接只读查看'
+      );
+      setVnext('');
+      setShareUrl('');
+    } catch (e: any) { setErr(e.message); }
+  };
+
+  const makeShare = async () => {
+    setErr(''); setMsg('');
+    try {
+      const res = await api.shareLink(sharePw);
+      setShareUrl(res.url);
+      try {
+        await navigator.clipboard.writeText(res.url);
+        setMsg('分享链接已生成并复制到剪贴板');
+      } catch (_) {
+        setMsg('分享链接已生成，请手动复制');
+      }
     } catch (e: any) { setErr(e.message); }
   };
 
@@ -242,25 +262,58 @@ export function AccountDialog({
           修改查看密码
         </div>
         <div className="mb-2 text-[11.5px] text-[var(--color-ink-4)]">
-          查看密码用于只读访问，给领导或协同方看。修改后旧的查看密码立即失效。
+          访问密码用于只读访问，给领导或协同方看。改完立即生效，旧密码同时失效。
+          <br />
+          留空保存 = 取消密码，拿到链接的人可直接只读查看。
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Input
-            type="password"
-            placeholder="当前查看密码"
-            value={vcur}
-            onChange={(e) => setVcur(e.target.value)}
-          />
-          <Input
-            type="password"
-            placeholder="新查看密码（至少 4 位）"
-            value={vnext}
-            onChange={(e) => setVnext(e.target.value)}
-          />
-        </div>
+        <Input
+          type="password"
+          placeholder="新访问密码（至少 4 位，留空表示取消密码）"
+          value={vnext}
+          onChange={(e) => setVnext(e.target.value)}
+        />
         <Button variant="default" size="sm" className="mt-2" onClick={saveView}>
-          更新查看密码
+          更新访问密码
         </Button>
+
+        <div className='mt-4 border-t border-[var(--color-line-soft)] pt-4'>
+          <div className='mb-1 text-[12.5px] font-semibold text-[var(--color-ink)]'>
+            生成分享链接
+          </div>
+          <div className='mb-2 text-[11.5px] leading-relaxed text-[var(--color-ink-4)]'>
+            链接里自带访问密码，收到的人点开就能看（只读），不用再输密码 ——
+            相当于把「密码 + 地址」合成一条链接转出去。
+          </div>
+          <div className='flex gap-2'>
+            <Input
+              type='password'
+              placeholder='输入当前访问密码'
+              value={sharePw}
+              onChange={(e) => setSharePw(e.target.value)}
+              className='flex-1'
+            />
+            <Button variant='default' size='md' onClick={makeShare}>
+              生成
+            </Button>
+          </div>
+          {shareUrl ? (
+            <div className='mt-2'>
+              <div className='rounded-md bg-[var(--color-surface-2)] px-2.5 py-2 text-[11.5px] break-all text-[var(--color-ink-2)]'>
+                {shareUrl}
+              </div>
+              <Button
+                variant='ghost'
+                size='sm'
+                className='mt-1'
+                onClick={() => {
+                  navigator.clipboard.writeText(shareUrl).catch(() => {});
+                }}
+              >
+                复制链接
+              </Button>
+            </div>
+          ) : null}
+        </div>
       </div>
     </Dialog>
   );

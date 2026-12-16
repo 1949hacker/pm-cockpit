@@ -15,7 +15,7 @@ interface AppState {
   booted: boolean;
   authed: boolean;
   username: string;
-  role: 'admin' | 'lead' | 'viewer';
+  role: 'admin' | 'viewer';
   regions: Region[];
   regionId: string;
   view: ViewKey;

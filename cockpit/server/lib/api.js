@@ -46,16 +46,9 @@ export class Api {
       const initAdmin = this.env.INIT_ADMIN_PASSWORD || 'admin';
       const initAdminName = this.env.INIT_ADMIN_USER || 'admin';
       await repo.createUser(initAdminName, hashPassword(initAdmin), 'admin');
-      /* 默认查看密码：123456（登录后可改） */
+      /* 默认访问密码：123456（登录后可改，也可改成空 = 不设密码） */
       const initView = this.env.INIT_VIEW_PASSWORD || '123456';
-      await repo.setSetting('default', 'view_password', hashPassword(initView));
-    }
-    /* 领导只读口令：可选，独立于首次建用户 ——
-       已有部署也要能加上，所以每次启动按环境变量幂等写入。
-       未配置时不写入，登录「领导查看」会回落到 view_password。 */
-    const initLead = this.env.INIT_LEAD_VIEW_PASSWORD || '';
-    if (initLead){
-      await repo.setSetting('default', 'lead_view_password', hashPassword(initLead));
+      await repo.setSetting('default', 'view_password', initView ? hashPassword(initView) : '');
     }
     /* 默认属地：马来西亚、泰国（可删可增） */
     let regions = await repo.listRegions(ws.id);
@@ -106,13 +99,9 @@ export class Api {
     if (!tok) return null;
     const sess = await this.repo.getSession(tokenHash(tok));
     if (!sess) return null;
-    /* 只读会话不绑定具体用户，用虚拟用户对象 */
-    if (sess.role === 'viewer' || sess.role === 'lead'){
-      return {
-        id: sess.role,
-        username: sess.role === 'lead' ? '领导' : '访客',
-        role: sess.role
-      };
+    /* 只读会话不绑定具体用户，用一个虚拟用户对象 */
+    if (sess.role === 'viewer'){
+      return { id:'viewer', username:'访客', role:'viewer' };
     }
     const user = await this.repo.getUser(sess.user_id);
     if (user) user.role = sess.role || 'admin';
@@ -198,9 +187,10 @@ export class Api {
       const doc = await this.repo.getDoc(ws.id, region);
       if (!doc) return err('文档不存在', 404);
       const parsed = JSON.parse(doc.content);
-      /* 按身份裁剪可见层级：admin 全看；lead 看 L0+L1；viewer 只看 L1。
-         三种身份都附带同一份 __brief（服务端统一算出），
-         保证「领导看到的简报」与「我看到的简报」内容完全一致。 */
+      /* 按身份裁剪可见层级：admin 全看；访客看 L0 简报 + L1 同事协同，
+         L2「我的清单」是私人的不外露。
+         两种身份都附带同一份 __brief（服务端统一算出），
+         保证「访客看到的简报」与「我看到的简报」内容完全一致。 */
       return json({
         region,
         rev: doc.rev,
@@ -309,6 +299,23 @@ export class Api {
       return this.changeUsername(req, user);
     }
 
+    if (p === '/api/share-link' && method === 'POST'){
+      /* 生成分享链接：把访问密码写进链接（类百度网盘「提取码」）。
+         管理员已通过管理账户认证，这里直接把当前访问密码签进 URL。
+         密码在服务端加密存储，明文只在签发链接这一刻出现。 */
+      let body;
+      try { body = await req.json(); } catch (_) { return err('请求格式错误', 400); }
+      const stored = await this.repo.getSetting('default', 'view_password');
+      if (!stored) return err('当前未设置访问密码，无需密码即可分享', 400);
+      /* 管理账户不持有明文密码，无法还原 ——
+         改为让前端提交它自己设置的密码，服务端校验后签发。 */
+      const provided = String(body.password || '');
+      if (!verifyPassword(provided, stored)) return err('访问密码不正确', 401);
+      const origin = this.reqOrigin(req);
+      const url = origin + '/?pw=' + encodeURIComponent(provided);
+      return json({ ok: true, url, password: provided });
+    }
+
     if (p === '/api/settings' && method === 'GET'){
       const key = url.searchParams.get('key') || '';
       const v = await this.repo.getSetting(ws.id, key);
@@ -321,6 +328,14 @@ export class Api {
     }
 
     return err('接口不存在: ' + p, 404);
+  }
+
+  /** 请求来源（用于生成分享链接） */
+  reqOrigin(req){
+    const proto = req.headers.get('x-forwarded-proto') ||
+      (this.isHttps(req) ? 'https' : 'http');
+    const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || '';
+    return host ? proto + '://' + host : '';
   }
 
   isHttps(req){
@@ -363,31 +378,26 @@ export class Api {
     let body;
     try { body = await req.json(); } catch (_) { return err('请求格式错误', 400); }
     const pw = String(body.password || '');
-    const mode = body.mode === 'lead' ? 'lead'
-      : body.mode === 'viewer' ? 'viewer' : 'admin';
+    const mode = body.mode === 'viewer' ? 'viewer' : 'admin';
 
-    if (mode === 'lead' || mode === 'viewer'){
-      /* 只读口令：领导口令与同事口令各自独立。
-         领导口令「从未配置过」时才回落到同事口令（向后兼容）；
-         一旦单独配置过，就必须精确匹配，不能拿同事口令混进去。 */
-      const key = mode === 'lead' ? 'lead_view_password' : 'view_password';
-      const stored = await this.repo.getSetting('default', key);
-      let ok = !!(stored && verifyPassword(pw, stored));
-      if (!ok && mode === 'lead' && !stored){
-        /* 领导口令未单独配置 → 回落到 view_password，两种通道密码相同 */
-        const fallback = await this.repo.getSetting('default', 'view_password');
-        ok = !!(fallback && verifyPassword(pw, fallback));
-      }
-      if (!ok){
-        noteFail(ip);
-        return err(mode === 'lead' ? '领导查看密码错误' : '查看密码错误', 401);
+    if (mode === 'viewer'){
+      /* 访问密码：与设置项比对，只读进入。
+         若管理员把访问密码设为空（未设置），则无需密码即可只读查看。 */
+      const stored = await this.repo.getSetting('default', 'view_password');
+      if (stored){
+        if (!verifyPassword(pw, stored)){
+          noteFail(ip);
+          return err('访问密码错误', 401);
+        }
+      } else if (pw){
+        /* 未设密码却传了密码 —— 忽略密码内容，直接放行（保持链接可用） */
       }
       clearFail(ip);
       const raw = newToken();
-      await this.repo.createSession(tokenHash(raw), mode, sessionExpiry(), mode);
+      await this.repo.createSession(tokenHash(raw), 'viewer', sessionExpiry(), 'viewer');
       return json({
         ok: true,
-        username: mode === 'lead' ? '领导' : '访客',
+        username: '访客',
         role: mode
       }, 200, {
         'set-cookie': cookieHeader('cockpit_session', raw, {
@@ -440,13 +450,14 @@ export class Api {
   async changeViewPassword(req){
     let body;
     try { body = await req.json(); } catch (_) { return err('请求格式错误', 400); }
-    const current = String(body.currentPassword || '');
     const next = String(body.newPassword || '');
-    if (!next || next.length < 4) return err('新密码至少 4 位', 400);
-    const stored = await this.repo.getSetting('default', 'view_password');
-    if (stored && !verifyPassword(current, stored)) return err('当前查看密码错误', 401);
-    await this.repo.setSetting('default', 'view_password', hashPassword(next));
-    return json({ ok: true });
+    /* 留空 = 取消访问密码，拿到链接即可只读查看 */
+    if (next && next.length < 4) return err('新密码至少 4 位，或留空表示取消密码', 400);
+    /* 调用方已通过管理账户认证（服务端已强制），
+       因此不再要求输入「当前访问密码」——
+       改了就是直接生效，旧密码立即失效。 */
+    await this.repo.setSetting('default', 'view_password', next ? hashPassword(next) : '');
+    return json({ ok: true, passwordRequired: !!next });
   }
   async changeUsername(req, user){
     let body;
@@ -527,7 +538,7 @@ export class Api {
     const periodEnd = period + '-32';
     const periodStart = period + '-00';
     const inRange = revs.filter(r => r.created_at >= periodStart && r.created_at <= periodEnd);
-    /* 只读身份先裁剪再比对：lead 看 L0+L1 的变化，viewer 只看 L1 */
+    /* 只读身份先裁剪再比对：访客看 L0+L1 的变化，L2 不外露 */
     const scopeDoc = (content) => {
       const parsed = JSON.parse(content);
       return role === 'admin' ? parsed : scopeForRole(parsed, role);

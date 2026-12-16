@@ -28,8 +28,8 @@ crons = ["0 3 * * *"]
 # 首次启动创建管理账户与查看密码；创建后改这里不影响已存密码
 INIT_ADMIN_USER = "admin"
 INIT_ADMIN_PASSWORD = "<请改成你自己的管理密码>"
-INIT_LEAD_VIEW_PASSWORD = "<请改成你的领导查看密码>"
-INIT_VIEW_PASSWORD = "<请改成你的查看密码>"
+# 访问密码：只读访问用；留空表示不设密码（拿到链接即可查看）
+INIT_VIEW_PASSWORD = "<请改成你的访问密码>"
 # GitHub 自动备份（可选，建议用 wrangler secret put 存 Token）
 GITHUB_REPO = "<你的用户名/你的备份私有仓>"
 GITHUB_BRANCH = "main"
