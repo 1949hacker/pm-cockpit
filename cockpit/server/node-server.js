@@ -36,7 +36,8 @@ const env = {
   GET_SEED: async () => seedDoc,
   INIT_ADMIN_USER: process.env.INIT_ADMIN_USER || 'admin',
   INIT_ADMIN_PASSWORD: process.env.INIT_ADMIN_PASSWORD || 'admin',
-  INIT_VIEW_PASSWORD: process.env.INIT_VIEW_PASSWORD || '123456',
+  /* 用 ?? 而非 ||：显式留空（''）表示「不设密码」，只有未设置才用默认值 */
+  INIT_VIEW_PASSWORD: process.env.INIT_VIEW_PASSWORD ?? '123456',
   GITHUB_TOKEN: process.env.GITHUB_TOKEN || '',
   GITHUB_REPO: process.env.GITHUB_REPO || '',
   GITHUB_BRANCH: process.env.GITHUB_BRANCH || 'main',

@@ -20,7 +20,9 @@ services:
       INIT_ADMIN_USER: "${INIT_ADMIN_USER:-admin}"
       INIT_ADMIN_PASSWORD: "${INIT_ADMIN_PASSWORD:-change-me-please}"
       # 访问密码（只读访问；留空表示不设密码，拿到链接即可查看）
-      INIT_VIEW_PASSWORD: "${INIT_VIEW_PASSWORD:-change-me-too}"
+      # 用 ${VAR-default} 而非 ${VAR:-default}：只有未设置时才用默认值，
+      # 显式留空才能透传成「不设密码」
+      INIT_VIEW_PASSWORD: "${INIT_VIEW_PASSWORD-change-me-too}"
       # 数据目录（已挂载为卷，备份直接拷这个目录）
       DATA_DIR: "/data"
       # 每天自动备份到 GitHub 私有仓（可选，留空则不备份）

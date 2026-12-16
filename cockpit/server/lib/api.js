@@ -46,8 +46,9 @@ export class Api {
       const initAdmin = this.env.INIT_ADMIN_PASSWORD || 'admin';
       const initAdminName = this.env.INIT_ADMIN_USER || 'admin';
       await repo.createUser(initAdminName, hashPassword(initAdmin), 'admin');
-      /* 默认访问密码：123456（登录后可改，也可改成空 = 不设密码） */
-      const initView = this.env.INIT_VIEW_PASSWORD || '123456';
+      /* 默认访问密码：123456（登录后可改，也可改成空 = 不设密码）。
+         用 ?? 而非 ||：显式留空要能表达「不设密码」。 */
+      const initView = this.env.INIT_VIEW_PASSWORD ?? '123456';
       await repo.setSetting('default', 'view_password', initView ? hashPassword(initView) : '');
     }
     /* 默认属地：马来西亚、泰国（可删可增） */
