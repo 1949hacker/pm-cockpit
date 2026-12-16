@@ -176,6 +176,7 @@ export function Overview({ region }: { region?: Region }) {
                   block={b}
                   editable={canEdit}
                   onChange={(nb) => patchBlock(b.id, nb)}
+                  statusKind='st'
                 />
               </CardBody>
             </Card>
